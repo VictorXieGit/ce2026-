@@ -31,7 +31,6 @@ LDFLAGS += \
 	-Wl,--wrap=_fstat \
 	-Wl,--wrap=_getpid \
 	-nostartfiles \
-	-Wl,--no-warn-rwx-segments \
 	-ffreestanding \
 	-T$(LDSCRIPT) \
 	$(ARCH_FLAGS)
