@@ -116,3 +116,35 @@ Cette représentation permet d'exploiter directement le *Barrel Shifter* du Cort
 * **Cycles `KeccakF1600_StatePermute` :** **17 892 cycles** (-1 838 cycles / -9,3 % par rapport à la référence C).
 * **Cycles `SHAKE256` :** **276 789 cycles** (-27 505 cycles / -9,0 %).
 * **Taille binaire (`KeccakF1600_StatePermute.S.o`) :** **3 568 octets** (gain de 208 octets par rapport à la v1, largement sous la limite des 4 096 octets).
+
+### 7. Troisième Optimisation : Traitement *In-Place* et Regroupement des `LDR` (Version v3)
+
+#### 7.1 Techniques Appliquées
+Afin de réduire l'empreinte mémoire sur la pile et de limiter les pénalités de pipeline liées aux accès mémoire sur Cortex-M4, trois optimisations supplémentaires ont été implémentées :
+1. **Traitement *In-Place* :** Suppression du second tampon d'état de 200 octets sur la pile. La permutation alterne désormais directement entre le tableau d'entrée `state` (`r0`) et un unique tampon temporaire sur la pile (`sp`), économisant **212 octets de RAM**.
+2. **Regroupement des chargements (`LDR` groupés) :** Sur Cortex-M4, une instruction `LDR` isolée coûte 2 cycles, tandis que $n$ chargements indépendants consécutifs s'exécutent en $n + 1$ cycles. Les chargements des voies et des parités `Da..Du` ont été regroupés par blocs de 5 à 10 `LDR` consécutifs avant les opérations logiques.
+3. **Fusion `EOR` + `ROR` :** Utilisation directe du *Barrel Shifter* dans le calcul de `Da..Du` (`eor rd, rn, rm, ror #31`) et de l'instruction `BFI` (1 cycle) lors de l'entrelacement SWAR.
+
+#### 7.2 Résultats Mesurés (Version v3)
+* **Cycles `KeccakF1600_StatePermute` :** **18 345 cycles** (-1 385 cycles / -7,0 % par rapport à la référence C).
+* **Cycles `SHAKE256` :** **283 584 cycles** (-20 710 cycles / -6,8 %).
+* **Utilisation de la pile (`KeccakF1600`) :** **280 octets** (gain de 212 octets par rapport aux versions v1/v2, et inférieur aux 292 octets de la référence C).
+* **Taille binaire (`KeccakF1600_StatePermute.S.o`) :** **4 064 octets** (strictement inférieure à la limite des 4 096 octets).
+
+---
+
+### 8. Bilan Comparatif et Conclusion (Partie A)
+
+#### 8.1 Tableau Récapitulatif des Performances sur STM32F407VG
+
+| Version | Cycles `KeccakF1600` | Cycles `SHAKE256` | Stack `KeccakF1600` | Taille du code | Gain vitesse (`KeccakF1600`) |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **Baseline C** | 19 730 | 304 294 | 292 octets | 5 316 octets (`shake256.c.o`) | Référence |
+| **ASM v1 (Portage 1:1)** | 18 466 | 285 399 | 492 octets | 3 776 octets | -6,4 % |
+| **ASM v2 (Bit-Interleaving + `LDRD`)** | **17 892** | **276 789** | 492 octets | **3 568 octets** | **-9,3 %** |
+| **ASM v3 (In-Place + `LDR` groupés)** | 18 345 | 283 584 | **280 octets** | 4 064 octets | -7,0 % |
+
+#### 8.2 Analyse des Compromis et Comparaison avec l'État de l'Art
+* **Compromis Vitesse / RAM / Taille de code :** La comparaison entre la **Version v2** et la **Version v3** illustre un compromis classique d'ingénierie embarquée sur Cortex-M4. La v2 obtient le meilleur temps d'exécution (**17 892 cycles**) et la plus faible taille binaire (**3 568 octets**) grâce aux accès double-mot `LDRD`/`STRD` traitant simultanément les mots pairs et impairs. La v3 réduit l'empreinte pile à **280 octets** grâce au traitement *in-place*, mais le découpage en deux passes séparées (`even` puis `odd`) remplace les `LDRD`/`STRD` par des `LDR`/`STR` simples, augmentant légèrement le nombre total d'instructions mémoire (+453 cycles) et la taille du code (4 064 octets).
+* **Écart avec l'état de l'art (XKCP / *pqm4*, ~12 969 cycles) :** L'écart restant d'environ 4 900 cycles s'explique principalement par le coût fixe des conversions SWAR (`INTERLEAVE64` / `DEINTERLEAVE64`) exécutées en entrée et en sortie de chaque appel à `KeccakF1600_StatePermute` (afin de conserver l'interface standard `uint64_t *state` attendue par `shake256.c`), ainsi que par l'ordonnancement automatisé des 14 registres utilisé dans les bibliothèques générées par super-optimisation (*SLOTHY*).
+* **Validation des contraintes :** L'implémentation finale passe l'ensemble des vecteurs de test FIPS 202 sous QEMU et sur la carte physique **STM32F407VG**, respecte la limite stricte des **4 096 octets**, et garantit une exécution en **temps constant** (aucun branchement conditionnel ni accès mémoire dépendant de données secrètes).
