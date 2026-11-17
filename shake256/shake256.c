@@ -70,6 +70,8 @@ static const uint64_t KeccakF_RoundConstants[NROUNDS] = {
  *
  * Arguments:   - uint64_t *state: pointer to input/output Keccak state
  **************************************************/
+
+ #if 0
 void KeccakF1600_StatePermute(uint64_t *state) {
     int round;
 
@@ -332,6 +334,7 @@ void KeccakF1600_StatePermute(uint64_t *state) {
     state[23] = Aso;
     state[24] = Asu;
 }
+#endif
 
 /*************************************************
  * Name:        keccak_absorb
