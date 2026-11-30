@@ -148,7 +148,7 @@ The AI usage statement from Part A also applies here: an AI assistant was used t
 
 ### 9. Profiling and Optimization Plan
 
-Profiling of the reference implementation showed where the time goes:
+An earlier profiling run of the reference implementation gave the following approximate breakdown of the run time:
 
 | Component | Share of ML-KEM-768 run time (reference C) |
 | :--- | :---: |
@@ -233,12 +233,12 @@ QEMU does not model the Cortex-M4 pipeline, so `hal_get_time()` does not return 
 * `tools/icount.c` reads that log and counts the instructions executed between two consecutive calls to `hal_get_time()`. Both `test.c` and `bench.c` call `hal_get_time()` right before and right after each benchmarked function, so no test code had to be changed.
 * `bench.c` is a **separate firmware** (`make bench PLATFORM=qemu|stm32`) that first checks every assembly function against the original C (compiled from `ref/` under a `baseline_` prefix in `bench_ref.c`) on random inputs, then times the C and assembly versions one after the other.
 
-Instruction counts are a good first indicator but are **not cycles**: on the Cortex-M4, loads, stores and branches take more than one cycle, while the DSP multiplies take one. The final cycle counts will be measured on the STM32F407 board with the same binaries.
+Instruction counts are a good first indicator but are **not cycles**: on the Cortex-M4, loads, stores and branches take more than one cycle, while the DSP multiplies take one. The real cycle counts were then measured on the STM32F407 board with the same source code (Section 14).
 
 #### 13.2 Test 1: Functional tests
 * `make run-qemu PLATFORM=qemu` (unmodified `test.c`): all three test vectors and the functional KEM test pass, `*** ALL GOOD ***`.
 * `make run-bench-qemu PLATFORM=qemu`: all assembly functions match the C reference (`[OK]` for each), `*** BENCH ALL GOOD ***`.
-* The firmware also builds without warnings with `CFLAGS=-Werror` for both `PLATFORM=qemu` and `PLATFORM=stm32`.
+* The firmware also builds without warnings with `CFLAGS=-Werror` for both `PLATFORM=qemu` and `PLATFORM=stm32` (GCC 13.2 for the QEMU measurements in this section).
 
 #### 13.3 Test 2: Per-function comparison (executed instructions, QEMU)
 
@@ -286,6 +286,8 @@ Measured with the unmodified `test.c` benchmarks, baseline = original `ml-kem/` 
 #### 14.1 Measurement protocol
 Same protocol as Part A: the STM32F407G-DISC1 board was flashed with `make flash-stm32 PLATFORM=stm32` (unmodified `test.c`) and `make flash-bench-stm32 PLATFORM=stm32` (our `bench.c`), and the output was read on USART2 (`/dev/ttyUSB0`, 115,200 baud). The cycle counts come from `hal_get_time()` (SysTick at the 24 MHz benchmark clock, no flash wait states). The baseline is the original repository code (commit `f8a81e7`), built and measured on the same board with the same toolchain (GCC 10.3.1). All runs ended with `*** ALL GOOD ***` and `*** BENCH ALL GOOD ***` (all `[OK]`).
 
+**Note on run-to-run differences.** The numbers below were taken after restarting the board with `st-flash reset` (ST-LINK debugger still attached). A later run of the same binary restarted with the board's RESET button gave the same `poly_ntt` count (11,011) but key generation, encapsulation and decapsulation each exactly 21,483 cycles lower (635,002 / 695,000 / 778,339). The tables keep the first, slightly higher (more conservative) numbers; both versions should be compared under the same reset conditions.
+
 #### 14.2 Whole KEM on the STM32F407 (cycles, `test.c`)
 
 | Operation | Baseline C | Version 1 (asm) | Speedup |
@@ -329,6 +331,6 @@ pqm4 reports for ML-KEM-768 (Cortex-M4, Nucleo-L4R5ZI board, cycles):
 | pqm4 `m4fspeed` (hand-optimized) | 642,096 | 658,754 | 707,827 |
 | Gap of v1 to `m4fspeed` | +2.2% | +8.8% | +13.0% |
 
-The numbers come from two different Cortex-M4 boards, so they should be compared with care, but both are measured at a clock without flash wait states. Our first version is already much faster than pqm4's portable `clean` implementation and only 2 to 13% slower than `m4fspeed`, while our NTT is only 108 bytes.
+The numbers come from two different Cortex-M4 boards, so they should be compared with care; both setups use a low benchmark clock to avoid flash wait states. With the RESET-button run (635,002 / 695,000 / 778,339 cycles) the gap becomes −1.1% / +5.5% / +10.0%. Our first version is already much faster than pqm4's portable `clean` implementation and only 2 to 13% slower than `m4fspeed`, while our NTT is only 108 bytes.
 
 The remaining gap comes from techniques not used in this first version: merged NTT layers (fewer loads/stores, at the cost of code size), lazy reductions across functions, the merged matrix-vector multiplication with on-the-fly generation of the matrix (`matacc` in pqm4), and assembly compression/decompression. Decapsulation has the largest gap because it re-encrypts, so it runs the most of these non-optimized parts.
