@@ -34,7 +34,7 @@ Because QEMU emulation only verifies functional correctness and memory footprint
    * **RXD** (white wire) $\rightarrow$ **PA2** (board TX)
    * **TXD** (green wire) $\rightarrow$ **PA3** (board RX)
    * *(The 5V power wire was left disconnected since the board is already powered via Mini-USB).*
-4. **Log Acquisition:** Opened a serial terminal via `picocom` at **115,200 baud** (`/dev/ttyUSB0`) and triggered a hardware reset (pressing the *RESET* button) to read the hardware DWT cycle counters.
+4. **Log Acquisition:** Opened a serial terminal via `picocom` at **115,200 baud** (`/dev/ttyUSB0`) and triggered a hardware reset (pressing the *RESET* button) to read the cycle counts (`hal_get_time()`, based on the SysTick counter at the core clock).
 
 ---
 
@@ -317,7 +317,7 @@ The measured `hal_get_time()` overhead (44 cycles, empty benchmark) is subtracte
 | `poly_sub` | 2,088 | **763** | **2.74×** |
 | `KeccakF1600_StatePermute` (C vs pqm4) | 18,424 | **9,394** | **1.96×** |
 
-Every assembly function is faster than the C reference on the real hardware, which satisfies the course requirement. The cycle speedups are close to the instruction-count speedups measured in QEMU (Section 13), which confirms that instruction counting was a reasonable proxy during development. The NTT gains slightly less in cycles than in instructions (2.30× vs 2.42×) because its loop is dominated by loads/stores and branches, which cost more than one cycle each.
+Every assembly function is faster than the C reference on the real hardware, which satisfies the course requirement. For most functions the cycle speedups are close to the instruction-count speedups measured in QEMU (Section 13), so instruction counting was a reasonable proxy during development. The exception is `poly_add`/`poly_sub` (5.24× in instructions, 2.74× in cycles): one `LDM`/`STM` counts as a single instruction but costs 1 + n cycles, so instruction counts overestimate the gain of memory-bound code. The NTT also gains slightly less in cycles than in instructions (2.30× vs 2.42×) because its loop is dominated by loads/stores and branches.
 
 #### 14.4 Comparison with the State of the Art (pqm4)
 
@@ -332,5 +332,7 @@ pqm4 reports for ML-KEM-768 (Cortex-M4, Nucleo-L4R5ZI board, cycles):
 | Gap of v1 to `m4fspeed` | +2.2% | +8.8% | +13.0% |
 
 The numbers come from two different Cortex-M4 boards, so they should be compared with care; both setups use a low benchmark clock to avoid flash wait states. With the RESET-button run (635,002 / 695,000 / 778,339 cycles) the gap becomes −1.1% / +5.5% / +10.0%. Our first version is already much faster than pqm4's portable `clean` implementation and only 2 to 13% slower than `m4fspeed`, while our NTT is only 108 bytes.
+
+**Memory.** Our version keeps the structure of the reference C code (the whole public matrix is generated and stored), so its stack usage (10,256 / 13,392 / 14,456 bytes) is about twice that of `m4fspeed` (5,396 / 6,468 / 6,452 bytes). Our version is therefore close to the state of the art in **speed**, but not in **memory**.
 
 The remaining gap comes from techniques not used in this first version: merged NTT layers (fewer loads/stores, at the cost of code size), lazy reductions across functions, the merged matrix-vector multiplication with on-the-fly generation of the matrix (`matacc` in pqm4), and assembly compression/decompression. Decapsulation has the largest gap because it re-encrypts, so it runs the most of these non-optimized parts.
