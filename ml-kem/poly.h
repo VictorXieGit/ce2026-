@@ -8,9 +8,11 @@
  * Elements of R_q = Z_q[X]/(X^n + 1). Represents polynomial
  * coeffs[0] + X*coeffs[1] + X^2*coeffs[2] + ... + X^{n-1}*coeffs[n-1]
  */
+/* 4-byte alignment: the assembly reads/writes two coefficients per word
+ * and poly_add/sub use LDM/STM, which require word-aligned addresses. */
 typedef struct{
   int16_t coeffs[KYBER_N];
-} poly;
+} __attribute__((aligned(4))) poly;
 
 #define poly_compress KYBER_NAMESPACE(poly_compress)
 void poly_compress(uint8_t r[KYBER_POLYCOMPRESSEDBYTES], const poly *a);

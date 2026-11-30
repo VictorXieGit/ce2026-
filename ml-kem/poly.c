@@ -2,6 +2,7 @@
 #include "params.h"
 #include "poly.h"
 #include "ntt.h"
+#include "poly_asm.h"
 #include "reduce.h"
 #include "cbd.h"
 #include "symmetric.h"
@@ -289,11 +290,7 @@ void poly_invntt_tomont(poly *r)
 **************************************************/
 void poly_basemul_montgomery(poly *r, const poly *a, const poly *b)
 {
-  unsigned int i;
-  for(i=0;i<KYBER_N/4;i++) {
-    basemul(&r->coeffs[4*i], &a->coeffs[4*i], &b->coeffs[4*i], zetas[64+i]);
-    basemul(&r->coeffs[4*i+2], &a->coeffs[4*i+2], &b->coeffs[4*i+2], -zetas[64+i]);
-  }
+  poly_basemul_asm(r->coeffs, a->coeffs, b->coeffs);   /* poly_asm.S */
 }
 
 /*************************************************
@@ -306,10 +303,7 @@ void poly_basemul_montgomery(poly *r, const poly *a, const poly *b)
 **************************************************/
 void poly_tomont(poly *r)
 {
-  unsigned int i;
-  const int16_t f = (1ULL << 32) % KYBER_Q;
-  for(i=0;i<KYBER_N;i++)
-    r->coeffs[i] = montgomery_reduce((int32_t)r->coeffs[i]*f);
+  poly_tomont_asm(r->coeffs);   /* poly_asm.S */
 }
 
 /*************************************************
@@ -322,9 +316,7 @@ void poly_tomont(poly *r)
 **************************************************/
 void poly_reduce(poly *r)
 {
-  unsigned int i;
-  for(i=0;i<KYBER_N;i++)
-    r->coeffs[i] = barrett_reduce(r->coeffs[i]);
+  poly_reduce_asm(r->coeffs);   /* poly_asm.S */
 }
 
 /*************************************************
@@ -338,9 +330,7 @@ void poly_reduce(poly *r)
 **************************************************/
 void poly_add(poly *r, const poly *a, const poly *b)
 {
-  unsigned int i;
-  for(i=0;i<KYBER_N;i++)
-    r->coeffs[i] = a->coeffs[i] + b->coeffs[i];
+  poly_add_asm(r->coeffs, a->coeffs, b->coeffs);   /* poly_asm.S */
 }
 
 /*************************************************
@@ -354,7 +344,5 @@ void poly_add(poly *r, const poly *a, const poly *b)
 **************************************************/
 void poly_sub(poly *r, const poly *a, const poly *b)
 {
-  unsigned int i;
-  for(i=0;i<KYBER_N;i++)
-    r->coeffs[i] = a->coeffs[i] - b->coeffs[i];
+  poly_sub_asm(r->coeffs, a->coeffs, b->coeffs);   /* poly_asm.S */
 }
