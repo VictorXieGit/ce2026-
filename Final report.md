@@ -283,6 +283,52 @@ Measured with the unmodified `test.c` benchmarks, baseline = original `ml-kem/` 
 
 ### 14. Board Results and Comparison with the State of the Art
 
-*To be completed with the STM32F407 measurements (`make flash-stm32` and `make flash-bench-stm32`, same protocol as Part A).*
+#### 14.1 Measurement protocol
+Same protocol as Part A: the STM32F407G-DISC1 board was flashed with `make flash-stm32 PLATFORM=stm32` (unmodified `test.c`) and `make flash-bench-stm32 PLATFORM=stm32` (our `bench.c`), and the output was read on USART2 (`/dev/ttyUSB0`, 115,200 baud). The cycle counts come from `hal_get_time()` (SysTick at the 24 MHz benchmark clock, no flash wait states). The baseline is the original repository code (commit `f8a81e7`), built and measured on the same board with the same toolchain (GCC 10.3.1). All runs ended with `*** ALL GOOD ***` and `*** BENCH ALL GOOD ***` (all `[OK]`).
 
-For reference, pqm4 reports for ML-KEM-768 on a Cortex-M4 (Nucleo-L4R5ZI, in cycles): the `clean` C implementation (which already uses the pqm4 Keccak) needs 988,722 / 1,138,225 / 1,387,984 cycles for key generation / encapsulation / decapsulation, and the hand-optimized `m4fspeed` implementation needs **642,096 / 658,754 / 707,827** cycles. Our board cycle counts will be compared against these numbers. The remaining gap to `m4fspeed` is expected to come from techniques not used in this first version: merged NTT layers (fewer loads/stores), lazy reductions across functions, the merged matrix-vector multiplication with on-the-fly matrix generation, and assembly compression/decompression.
+#### 14.2 Whole KEM on the STM32F407 (cycles, `test.c`)
+
+| Operation | Baseline C | Version 1 (asm) | Speedup |
+| :--- | :---: | :---: | :---: |
+| `poly_ntt` (NTT + reduce) | 31,909 | **11,011** | **2.90×** (−65.5%) |
+| Key generation | 1,312,021 | **656,485** | **2.00×** (−50.0%) |
+| Encapsulation | 1,478,597 | **716,483** | **2.06×** (−51.5%) |
+| Decapsulation | 1,723,701 | **799,822** | **2.16×** (−53.6%) |
+
+| Stack usage | Baseline C | Version 1 |
+| :--- | :---: | :---: |
+| Key generation | 10,468 bytes | 10,256 bytes |
+| Encapsulation | 13,604 bytes | 13,392 bytes |
+| Decapsulation | 14,668 bytes | 14,456 bytes |
+
+#### 14.3 Per-function comparison on the STM32F407 (cycles, `bench.c`)
+The measured `hal_get_time()` overhead (44 cycles, empty benchmark) is subtracted.
+
+| Function | C reference | Assembly | Speedup |
+| :--- | :---: | :---: | :---: |
+| `ntt` | 21,508 | **9,335** | **2.30×** |
+| `invntt` | 31,748 | **14,715** | **2.16×** |
+| `poly_basemul_montgomery` | 7,768 | **2,592** | **3.00×** |
+| `poly_reduce` | 3,089 | **1,623** | **1.90×** |
+| `poly_tomont` | 4,360 | **1,683** | **2.59×** |
+| `poly_add` | 2,089 | **763** | **2.74×** |
+| `poly_sub` | 2,088 | **763** | **2.74×** |
+| `KeccakF1600_StatePermute` (C vs pqm4) | 18,424 | **9,394** | **1.96×** |
+
+Every assembly function is faster than the C reference on the real hardware, which satisfies the course requirement. The cycle speedups are close to the instruction-count speedups measured in QEMU (Section 13), which confirms that instruction counting was a reasonable proxy during development. The NTT gains slightly less in cycles than in instructions (2.30× vs 2.42×) because its loop is dominated by loads/stores and branches, which cost more than one cycle each.
+
+#### 14.4 Comparison with the State of the Art (pqm4)
+
+pqm4 reports for ML-KEM-768 (Cortex-M4, Nucleo-L4R5ZI board, cycles):
+
+| Implementation | Key generation | Encapsulation | Decapsulation |
+| :--- | :---: | :---: | :---: |
+| Course baseline (our board) | 1,312,021 | 1,478,597 | 1,723,701 |
+| pqm4 `clean` (C + asm Keccak) | 988,722 | 1,138,225 | 1,387,984 |
+| **Our version 1 (our board)** | **656,485** | **716,483** | **799,822** |
+| pqm4 `m4fspeed` (hand-optimized) | 642,096 | 658,754 | 707,827 |
+| Gap of v1 to `m4fspeed` | +2.2% | +8.8% | +13.0% |
+
+The numbers come from two different Cortex-M4 boards, so they should be compared with care, but both are measured at a clock without flash wait states. Our first version is already much faster than pqm4's portable `clean` implementation and only 2 to 13% slower than `m4fspeed`, while our NTT is only 108 bytes.
+
+The remaining gap comes from techniques not used in this first version: merged NTT layers (fewer loads/stores, at the cost of code size), lazy reductions across functions, the merged matrix-vector multiplication with on-the-fly generation of the matrix (`matacc` in pqm4), and assembly compression/decompression. Decapsulation has the largest gap because it re-encrypts, so it runs the most of these non-optimized parts.
