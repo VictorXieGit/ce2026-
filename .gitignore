@@ -26,3 +26,4 @@ shake256/common/
 # OS files
 .DS_Store
 Thumbs.dbml-kem/tools/icount
+ml-kem/tools/icount
