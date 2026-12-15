@@ -12,6 +12,11 @@ void shake256_squeezeblocks(uint8_t *output, size_t nblocks, uint64_t state[25])
 
 void shake256(uint8_t *output, size_t outlen, const uint8_t *input, size_t inlen);
 
+/* v3 (lazy rotation + early theta parity) is selected with -DKECCAK_LAZYROT
+ * (default in the Makefile); KECCAK=v2 links the bit-interleaved v2. */
+#ifdef KECCAK_LAZYROT
+#define KeccakF1600_StatePermute KeccakF1600_StatePermute_LazyRot
+#endif
 void KeccakF1600_StatePermute(uint64_t *state);
 
 #endif
