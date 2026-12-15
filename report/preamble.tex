@@ -1,0 +1,90 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[a4paper,top=2.4cm,bottom=2.3cm,left=2.4cm,right=2.4cm,headheight=15pt,headsep=0.8cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{fontspec}
+\setmainfont{TeX Gyre Pagella}
+\setsansfont{TeX Gyre Heros}
+\setmonofont{DejaVu Sans Mono}[Scale=0.84]
+\usepackage{unicode-math}
+\setmathfont{TeX Gyre Pagella Math}
+\usepackage[table]{xcolor}
+\definecolor{navy}{HTML}{1F3A5F}
+\definecolor{accent}{HTML}{2E7D9A}
+\definecolor{codebg}{HTML}{F6F8FA}
+\definecolor{codeframe}{HTML}{C9D1D9}
+\definecolor{codecomment}{HTML}{5B7083}
+\definecolor{codekw}{HTML}{8A2B5B}
+\definecolor{rowgray}{HTML}{F2F4F7}
+\usepackage[most]{tcolorbox}
+\usepackage{fvextra}
+\usepackage{longtable,booktabs,array,calc,tabularx}
+\usepackage{etoolbox}
+\usepackage{titlesec}
+\usepackage{titletoc}
+\usepackage{fancyhdr}
+\usepackage{lastpage}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xurl}
+\usepackage{tikz}
+\usepackage{needspace}
+\pretocmd{\section}{\needspace{9\baselineskip}}{}{}
+\pretocmd{\subsection}{\needspace{6\baselineskip}}{}{}
+\hypersetup{colorlinks=true,linkcolor=navy,urlcolor=accent,citecolor=navy,
+  pdftitle={Cryptographic Engineering 2026 - Final Report},pdfauthor={Victor XIE}}
+
+\setlength{\parindent}{0pt}
+\setlength{\emergencystretch}{3em}
+\setlength{\parskip}{0.55em}
+\providecommand{\tightlist}{\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}}
+\setlist{topsep=3pt,leftmargin=1.4em}
+\def\LTcaptype{none}
+\AtBeginEnvironment{longtable}{\small\renewcommand{\arraystretch}{1.18}}
+\setlength{\LTpre}{0.4em}\setlength{\LTpost}{0.6em}
+
+% ---- headings ----
+\renewcommand{\thepart}{\Alph{part}}
+\titleformat{\section}{\sffamily\Large\bfseries\color{navy}}{\thesection}{0.7em}{}[{\color{navy!30}\titlerule[0.6pt]}]
+\titlespacing*{\section}{0pt}{1.4em}{0.7em}
+\titleformat{\subsection}{\sffamily\large\bfseries\color{navy!85!black}}{\thesubsection}{0.7em}{}
+\titlespacing*{\subsection}{0pt}{1.0em}{0.35em}
+\titleformat{\subsubsection}{\sffamily\normalsize\bfseries\color{navy!85!black}}{\thesubsubsection}{0.6em}{}
+
+% ---- part banner (each part starts on a new page) ----
+\newcommand{\reportpart}[2]{%
+  \clearpage
+  \refstepcounter{part}%
+  \addcontentsline{toc}{part}{Part~\thepart\quad #1}%
+  \markboth{Part \thepart: #1}{Part \thepart: #1}%
+  \begin{tcolorbox}[enhanced,colback=navy,colframe=navy,arc=2pt,boxrule=0pt,
+      left=14pt,right=14pt,top=12pt,bottom=12pt,width=\linewidth]
+    {\color{white!75!navy}\sffamily\bfseries\small PART \thepart\quad\textbullet\quad #2}\\[3pt]
+    {\color{white}\sffamily\bfseries\LARGE #1}
+  \end{tcolorbox}\vspace{0.4em}}
+
+% ---- code boxes ----
+\newcommand{\cmt}[1]{\textcolor{codecomment}{\itshape #1}}
+\newcommand{\kw}[1]{\textcolor{codekw}{\bfseries #1}}
+\newenvironment{codebox}{%
+  \begin{tcolorbox}[enhanced,breakable,colback=codebg,colframe=codeframe,boxrule=0.5pt,
+     arc=2pt,left=6pt,right=6pt,top=3pt,bottom=3pt,
+     borderline west={2.2pt}{0pt}{accent},before skip=6pt,after skip=8pt]%
+}{\end{tcolorbox}}
+
+% ---- header / footer ----
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\sffamily\footnotesize\color{navy}Cryptographic Engineering 2026 \textbullet\ Final Report}
+\fancyhead[R]{\sffamily\footnotesize\color{navy}\leftmark}
+\fancyfoot[L]{\sffamily\footnotesize\color{gray}Victor XIE \textbullet\ A15922203}
+\fancyfoot[R]{\sffamily\footnotesize\color{gray}\thepage\ / \pageref{LastPage}}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{navy!40}\leaders\hrule height \headrulewidth\hfill}}
+\renewcommand{\sectionmark}[1]{}
+
+% ---- table of contents ----
+\titlecontents{part}[0pt]{\addvspace{0.7em}\sffamily\bfseries\color{navy}}{}{}{\hfill\contentspage}[\addvspace{0.1em}]
+\titlecontents{section}[1.8em]{\addvspace{0.02em}}{\contentslabel{1.8em}}{}{\titlerule*[0.6pc]{.}\contentspage}
+\titlecontents{subsection}[4.2em]{\small\addvspace{-0.1em}}{\contentslabel{2.4em}}{}{\titlerule*[0.6pc]{.}\contentspage}
+\setcounter{tocdepth}{2}
