@@ -143,9 +143,10 @@ In Version 2, each round starts by loading the 25 lanes again (25 `LDRD`) only t
 * **Plane 0 initialises the parities** directly (the $\chi$ output is written into the parity register), which removes the `MOV` that would otherwise be needed.
 * **`PKHBT`/`PKHTB` in (de)interleaving.** The last packing step of the Hacker's Delight conversion (`UXTH`, `ORR`, `LSR`, `LSR`, `ORR`) is replaced by the two DSP pack instructions, saving 3 instructions per lane in each direction.
 
-#### 7.4 Verification (QEMU)
+#### 7.4 Verification (QEMU and STM32F407)
 * `make run-qemu PLATFORM=qemu` with the unmodified `test.c`: `✓ SHAKE256 test vector PASSED`, `*** ALL GOOD ***`, also with `CFLAGS=-Werror`. Version 2 still passes with `KECCAK=v2`.
 * Extra check during development (not committed): the new permutation and the C reference permutation were run on 200 states (all-zero state plus 199 pseudo-random states): **0 mismatches**.
+* **STM32F407VG board** (same protocol as Section 2.2, `make flash-stm32 PLATFORM=stm32`, GCC 10.3.1): `✓ SHAKE256 test vector PASSED` and `*** ALL GOOD ***` in all 3 runs of Version 3 (Version 2 was run twice in the same session for comparison).
 * **Constant time:** the only branches are the fixed loop ends, and all addresses are fixed offsets from `sp` (no data-dependent address or branch).
 
 #### 7.5 Results
@@ -184,7 +185,7 @@ In Version 2, each round starts by loading the 25 lanes again (25 `LDRD`) only t
 * **Comparison with the State of the Art (XKCP / *pqm4*):** Highly optimized Cortex-M4 implementations reach 11,749 cycles (XKCP, as measured in [HAZ+24]) and 9,242 cycles ([HAZ+24], lazy rotation and memory access pipelining). Version 3 applies the same two ideas on top of our Version 2, which reduces the cost of explicit rotations, the parity pass and non-pipelined `LDRD`. At 14,915 cycles it closes about 46% of the gap between Version 2 and XKCP, and about 33% of the gap to [HAZ+24]; it still takes 1.27× the cycles of XKCP and 1.61× those of [HAZ+24]. The remaining difference comes mainly from:
   1. Our `KeccakF1600_StatePermute` performs the bit-interleaving and de-interleaving conversions on every call (roughly 1,900 executed instructions) in order to preserve the standard `uint64_t *state` interface expected by `shake256.c` and `test.c`, whereas state-of-the-art libraries keep the state bit-interleaved across the entire absorb and squeeze phases (trick T7, used in Part B).
   2. 37 explicit rotations per two rounds remain, because our loop body covers two rounds to stay below 4,096 bytes; [HAZ+24] unroll more rounds to make the lazy rotations periodic, and tune the instruction scheduling further.
-* **Requirement Compliance:** Version 2 passes all FIPS 202 test vectors on both QEMU and the physical **STM32F407VG** board, stays within the **4,096-byte** limit (**3,536 bytes**), achieves a **10.5% cycle reduction** over the C reference, and is **constant time**. Version 3 passes the test vector on both QEMU and the board, is **3,368 bytes** and constant time, and achieves a **24.4% cycle reduction** over the C reference.
+* **Requirement Compliance:** Version 2 passes all FIPS 202 test vectors on both QEMU and the physical **STM32F407VG** board, stays within the **4,096-byte** limit (**3,536 bytes**), achieves a **10.5% cycle reduction** over the C reference, and is **constant time**. Version 3 passes the test vector on both QEMU and the board, is **3,368 bytes** and constant time, and achieves a **24.4% cycle reduction** over the C reference (**15.5%** over Version 2); SHAKE256 drops to **232,167 cycles** (−23.7% vs. C).
 
 ---
 
