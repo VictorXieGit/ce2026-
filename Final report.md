@@ -152,18 +152,20 @@ In Version 2, each round starts by loading the 25 lanes again (25 `LDRD`) only t
 
 | Metric | Version 2 | Version 3 (lazy rotation + early parity) |
 | :--- | :---: | :---: |
-| **Cycles `KeccakF1600_StatePermute` (STM32F407)** | 17,659 | **TODO: measure on the board** |
-| **Cycles `SHAKE256` (STM32F407)** | 273,294 | **TODO: measure on the board** |
+| **Cycles `KeccakF1600_StatePermute` (STM32F407)** | 17,659 | **14,915** (-15.5%) |
+| **Cycles `SHAKE256` (STM32F407)** | 273,294 | **232,167** (-15.0%) |
 | Code size (`.S.o`, incl. round constants) | 3,536 bytes | **3,368 bytes** (< 4,096) |
 | Stack (`KeccakF1600`, `test.c` on QEMU) | 492 bytes | 508 bytes |
 | Stack (`SHAKE256`, `test.c` on QEMU) | 1,108 bytes | 1,124 bytes |
+| Stack (`KeccakF1600`, STM32F407) | 492 bytes | 508 bytes |
+| Stack (`SHAKE256`, STM32F407) | 1,100 bytes | 1,116 bytes |
 | Executed instructions, `KeccakF1600` (QEMU, `tools/icount.sh`) | 11,075 | 11,487 |
 | Executed instructions, `SHAKE256` (QEMU) | 171,433 | 177,613 |
 | Explicit rotate/move instructions per permutation (trace) | 1,542 | 446 |
 | `LDRD` / `STRD` per permutation | 1,874 / 770 | 75 / 175 (only in setup and $D$) |
 | Single `LDR` / `STR` per permutation | 61 / – | 2,629 / 1,346 (grouped, pipelined) |
 
-*Reading the table:* Version 3 executes slightly **more** instructions than Version 2, because the 64-bit `LDRD`/`STRD` are replaced by pairs of single `LDR`/`STR`, and because the 50 parity `EOR` per round are still needed (they are just moved into $\chi$). The gain is in **cycles**, not in instruction count: about 1,100 rotate/move instructions disappear, the 25-lane parity reload disappears, and most memory accesses now pipeline at about 1 cycle each instead of 3 cycles per `LDRD`. The real cycle count has to be measured on the STM32F407 with the same protocol as Section 2.2.
+*Reading the table:* Version 3 executes slightly **more** instructions than Version 2, because the 64-bit `LDRD`/`STRD` are replaced by pairs of single `LDR`/`STR`, and because the 50 parity `EOR` per round are still needed (they are just moved into $\chi$). The gain is in **cycles**, not in instruction count: about 1,100 rotate/move instructions disappear, the 25-lane parity reload disappears, and most memory accesses now pipeline at about 1 cycle each instead of 3 cycles per `LDRD`. The measurement on the STM32F407 confirms this: 14,915 cycles instead of 17,659 (-2,744 cycles / **-15.5%**), although about 400 more instructions are executed. `test.c` was run 3 times for Version 3 and 2 times for Version 2 on the same board; the cycle counts were identical in every run, and the SHAKE256 test vector passed each time.
 
 ---
 
@@ -176,13 +178,13 @@ In Version 2, each round starts by loading the 25 lanes again (25 `LDRD`) only t
 | **Baseline C** | 19,730 | 304,294 | 292 bytes | 5,316 bytes (`shake256.c.o`) | Reference |
 | **Baseline ASM (C Translation)** | 18,466 | 285,399 | 492 bytes | 3,776 bytes | -6.4% |
 | Optimized ASM v2 (Bit-Interleaving) | 17,659 | 273,294 | 492 bytes | 3,536 bytes | -10.5% |
-| **ASM v3 (v2 + Lazy Rotation + Early Parity)** | **TODO (board)** | **TODO (board)** | 508 bytes | **3,368 bytes** | **TODO** |
+| **ASM v3 (v2 + Lazy Rotation + Early Parity)** | **14,915** | **232,167** | 508 bytes | **3,368 bytes** | **-24.4%** |
 
 #### 8.2 Comparison with the State of the Art and Constraint Verification
-* **Comparison with the State of the Art (XKCP / *pqm4*):** Highly optimized Cortex-M4 implementations reach 11,749 cycles (XKCP, as measured in [HAZ+24]) and 9,242 cycles ([HAZ+24], lazy rotation and memory access pipelining). Version 3 applies the same two ideas on top of our Version 2, which closes most of the gap that came from explicit rotations, the parity pass and non-pipelined `LDRD`. The remaining difference comes mainly from:
+* **Comparison with the State of the Art (XKCP / *pqm4*):** Highly optimized Cortex-M4 implementations reach 11,749 cycles (XKCP, as measured in [HAZ+24]) and 9,242 cycles ([HAZ+24], lazy rotation and memory access pipelining). Version 3 applies the same two ideas on top of our Version 2, which reduces the cost of explicit rotations, the parity pass and non-pipelined `LDRD`. At 14,915 cycles it closes about 46% of the gap between Version 2 and XKCP, and about 33% of the gap to [HAZ+24]; it still takes 1.27× the cycles of XKCP and 1.61× those of [HAZ+24]. The remaining difference comes mainly from:
   1. Our `KeccakF1600_StatePermute` performs the bit-interleaving and de-interleaving conversions on every call (roughly 1,900 executed instructions) in order to preserve the standard `uint64_t *state` interface expected by `shake256.c` and `test.c`, whereas state-of-the-art libraries keep the state bit-interleaved across the entire absorb and squeeze phases (trick T7, used in Part B).
   2. 37 explicit rotations per two rounds remain, because our loop body covers two rounds to stay below 4,096 bytes; [HAZ+24] unroll more rounds to make the lazy rotations periodic, and tune the instruction scheduling further.
-* **Requirement Compliance:** Version 2 passes all FIPS 202 test vectors on both QEMU and the physical **STM32F407VG** board, stays within the **4,096-byte** limit (**3,536 bytes**), achieves a **10.5% cycle reduction** over the C reference, and is **constant time**. Version 3 passes the test vector on QEMU, is **3,368 bytes** and constant time; its board measurement is still to be done.
+* **Requirement Compliance:** Version 2 passes all FIPS 202 test vectors on both QEMU and the physical **STM32F407VG** board, stays within the **4,096-byte** limit (**3,536 bytes**), achieves a **10.5% cycle reduction** over the C reference, and is **constant time**. Version 3 passes the test vector on both QEMU and the board, is **3,368 bytes** and constant time, and achieves a **24.4% cycle reduction** over the C reference.
 
 ---
 
