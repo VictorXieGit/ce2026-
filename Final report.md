@@ -10,35 +10,26 @@ For Part A of the project (Classical Cryptography), I chose to optimize the **SH
 
 The primary objective is to rewrite the core **Keccak-$f[1600]$** permutation (`KeccakF1600_StatePermute`) in Armv7E-M assembly language to maximize execution speed (reducing clock cycle count) compared to the C reference implementation, while strictly satisfying the project constraints:
 
-* **Binary Code Size Limit:** The compiled permutation code must not exceed **4,096 bytes** (prohibiting full unrolling of all 24 rounds).
+* **Binary Code Size Limit:** The compiled permutation code must not exceed **4,096 bytes** (no round unrolling). All my versions keep the loop structure of the C reference, which runs the 24 rounds as 12 iterations of 2 rounds (`round += 2`, alternating between two state copies); no further rounds are unrolled.
 * **Constant-Time Execution:** Complete absence of secret-dependent branches or secret-dependent memory accesses to prevent timing side-channel attacks.
 * **Functional Correctness:** Full validation against the official test vectors under both QEMU emulation and the physical STM32F407 hardware.
 
 #### AI Tools Usage Statement
-In accordance with the course AI policy, I disclose that I used an AI assistant during the development and coding phase of this project. Specifically, AI was used to help translate the C reference logic into initial Armv7E-M assembly macros, debug assembler syntax and register-allocation issues, and structure the bit-interleaving implementation based on the algorithms presented in the lecture slides. All AI-assisted code was thoroughly reviewed, adapted to match the course methodology, tested, and validated on both QEMU and the physical STM32F407VG target board.
+In accordance with the course AI policy, I used an AI assistant (Claude, by Anthropic) throughout the project, as follows:
 
----
+* **Part A, Versions 1–2:** help translating the C reference into initial Armv7E-M assembly macros, debugging assembler syntax and register allocation, and structuring the bit-interleaving based on the lecture slides.
+* **Part A, Version 3:** the AI wrote the generator script `shake256/tools/gen_keccak_lazy.py`, which emits `KeccakF1600_StatePermute_LazyRot.S` (the lazy-rotation bookkeeping and the search that minimises the remaining rotations), following the papers of Section 16. It also ran the QEMU tests and a comparison with the C permutation on 200 states.
+* **Part B:** help writing and debugging the NTT, inverse NTT and polynomial assembly, the benchmark firmware `bench.c` and the instruction-counting tools.
+* **Board measurements of Version 3:** the AI ran the build, flash and serial capture on my computer with my board connected. The outputs are reported unchanged.
+* **Report and literature:** drafting and editing the report, finding the papers of Section 16 and checking each citation against its official page.
 
-### 2. Environment Setup and Hardware Measurement Protocol
+I reviewed all AI-generated code, tested it on QEMU and on the STM32F407 board, and checked that I can explain each part of it; Section 16 gives the pseudocode of every technique used.
 
-#### 2.1 Toolchain Configuration
-Development was carried out under **Ubuntu 22.04 LTS (via WSL2 on Windows)** using the `gcc-arm-none-eabi` toolchain (version 10.3.1), the `qemu-system-arm` emulator, and `stlink-tools` for flashing.
 
-During initial compilation for the hardware target (`PLATFORM=stm32`), a linker (`ld`) compatibility issue occurred with GCC 10.3 regarding the `--no-warn-rwx-segments` flag (introduced in binutils 2.39). Removing this flag from `common/stm32f407.mk` allowed `bin/stm32f407.bin` to build cleanly without errors.
+### 2. Environment and Measurement Setup
 
-#### 2.2 Flashing and Cycle Measurement on STM32F407VG
-Because QEMU emulation only verifies functional correctness and memory footprint (cycle counts are not representative of real hardware), the following protocol was used to measure actual hardware performance:
+The toolchain, QEMU and board setup follow the course README (Ubuntu 22.04 under WSL2, `gcc-arm-none-eabi` 10.3.1, `qemu-system-arm`, `stlink-tools`). The only change to the provided build files was removing the `--no-warn-rwx-segments` linker flag from `common/stm32f407.mk`, which the GCC 10.3 linker does not support. Tests run with `make run-qemu PLATFORM=qemu` and, on the board, with `make flash-stm32 PLATFORM=stm32` (output read on the serial port at 115,200 baud). All cycle counts in this report are measured on the STM32F407 board by the unmodified `test.c`, which reads `hal_get_time()` (SysTick) before and after each benchmarked function. QEMU cycle counts are not meaningful, so QEMU is only used for correctness and, in Part B, for counting executed instructions.
 
-1. **USB Passthrough under WSL2:** Used `usbipd-win` from Windows PowerShell to attach both the **ST-LINK/V2** debug interface and the **USB-TTL** serial adapter to the Ubuntu environment.
-2. **Firmware Flashing:** Programmed the microcontroller flash memory at address `0x8000000` using `make flash-stm32 PLATFORM=stm32`.
-3. **External UART Wiring:** Because the ST-LINK UART pins on the **STM32F407G-DISC1** board are not routed directly to the microcontroller, an external USB-TTL converter was connected to **USART2**:
-   * **GND** $\rightarrow$ **GND** (common ground)
-   * **RXD** (white wire) $\rightarrow$ **PA2** (board TX)
-   * **TXD** (green wire) $\rightarrow$ **PA3** (board RX)
-   * *(The 5V power wire was left disconnected since the board is already powered via Mini-USB).*
-4. **Log Acquisition:** Opened a serial terminal via `picocom` at **115,200 baud** (`/dev/ttyUSB0`) and triggered a hardware reset (pressing the *RESET* button) to read the cycle counts (`hal_get_time()`, based on the SysTick counter at the core clock).
-
----
 
 ### 3. Reference Results (Baseline C)
 
@@ -55,98 +46,73 @@ Before writing any assembly code, the C reference implementation was benchmarked
 #### Bottleneck Analysis
 At **19,730 cycles** per permutation (roughly **822 cycles per round** across 24 rounds), `KeccakF1600_StatePermute` is the dominant bottleneck of SHAKE256. This high cost stems from the 32-bit architecture of the Cortex-M4: each 64-bit lane of the Keccak state requires two 32-bit registers, forcing the C compiler to emit numerous shift-and-mask instructions to emulate 64-bit rotations in the $\rho$ step as well as frequent stack spills due to the limited number of general-purpose registers (`r0`–`r12`).
 
----
 
 ### 4. Optimization Plan
 
-1. **Assembly Integration:** Create the assembly source file (`KeccakF1600_StatePermute.S`) and integrate it into the build system.
-2. **Functional Assembly Port (Baseline ASM — Translation from C):** Directly translate the 24-round C permutation into Armv7E-M assembly (managing 64-bit lanes across pairs of 32-bit registers) and verify functional correctness against the test vectors.
-3. **Optimized Implementation (Bit-Interleaving & Class Techniques):** Apply the 32-bit optimization techniques covered in the lectures—specifically **bit-interleaving** (separating even and odd bits to turn 64-bit rotations into 1-cycle 32-bit `ROR` instructions via the Arm barrel shifter), **3-phase plane-per-plane processing**, and the native **`BIC`** instruction for the $\chi$ step.
-4. **Version 3 (Lazy Rotation & Early Parity):** On top of Version 2, remove the explicit $\rho$ rotations with **lazy rotation** [BK22, HAZ+24] and the separate $\theta$ parity pass with **early parity** [BDPVV12 §2.4.1] (Section 7).
-5. **Validation & Final Evaluation:** Verify all constraints (< 4,096 bytes code size, constant-time execution) on the STM32F407VG board and compare our cycle count against the C baseline and state-of-the-art implementations.
+1. **Version 1 (Section 5):** direct translation of the C permutation into Armv7E-M assembly, with each 64-bit lane in a pair of 32-bit registers.
+2. **Version 2 (Section 6):** the 32-bit techniques of the lectures: **bit-interleaving** (64-bit rotations become 32-bit rotations, free in the barrel shifter), **plane-per-plane processing** and **`BIC`** for $\chi$.
+3. **Version 3 (Section 7):** on top of Version 2, **lazy rotation** [BK22, HAZ+24] and **early parity** [BDPVV12 §2.4.1].
+4. **Evaluation (Section 8):** code size, constant time, cycles against the C baseline and the state of the art.
 
----
 
 ### 5. Baseline Assembly Implementation (Direct Translation from C)
 
 #### 5.1 Architecture and Implementation Choices
-The first assembly implementation (`KeccakF1600_StatePermute.S`) is a direct, structured translation of the C reference's 2-round unrolled loop into the **Armv7E-M** instruction set:
+The first assembly implementation (in `KeccakF1600_StatePermute.S`, later replaced by Version 2 in the same file) is a direct, structured translation of the C reference's 2-round unrolled loop into the **Armv7E-M** instruction set:
 * **64-bit Lane Management on a 32-bit Architecture:** Each 64-bit state lane (`uint64_t`) is handled using a pair of 32-bit registers `(lo, hi)` loaded and stored with double-word memory instructions (`LDRD` and `STRD`).
 * **Ping-Pong Stack Buffers:** Two 200-byte state buffers (`A` and `E`) are allocated on the stack to alternate reads and writes over 12 iterations of 2 rounds (24 rounds total), while keeping the 5 column parities `BCa..BCu` in registers `r2` through `r11`.
 * **Hardware `BIC` in the $\chi$ Step:** Uses Arm's single-cycle `BIC` (*Bit Clear*, computing `Rn & ~Rm`) to combine bitwise inversion and logical AND without needing lane complementing.
 * **Constraint Compliance:** The routine runs strictly in **constant time** (no data-dependent branches or memory offsets) and stays below the **4,096-byte** limit by encapsulating repeated round logic into assembly macros.
 
-#### 5.2 Measured Results on STM32F407VG (Baseline C vs. Baseline ASM)
-
-After validating functionality on both QEMU and the physical board (`✓ SHAKE256 test vector PASSED`), the following metrics were recorded:
-
-| Measured Metric | Baseline C | Baseline ASM (C Translation) | Improvement / Change |
-| :--- | :---: | :---: | :---: |
-| **Cycles `SHAKE256` (full)** | 304,294 | **285,399** | **-18,895 cycles (-6.2%)** |
-| **Cycles `KeccakF1600_StatePermute`** | 19,730 | **18,466** | **-1,264 cycles (-6.4%)** |
-| **Binary Code Size (`KeccakF1600`)** | 5,316 bytes (`shake256.c.o`) | **3,776 bytes** (`KeccakF1600_StatePermute.S.o`) | **Compliant (< 4,096 bytes)** |
-| **Stack Usage (`KeccakF1600`)** | 292 bytes | **492 bytes** | +200 bytes (ping-pong buffer) |
-| **Stack Usage (`SHAKE256`)** | 900 bytes | **1,100 bytes** | +200 bytes |
+#### 5.2 Measured Results on STM32F407VG
+After validating functionality on QEMU and on the board, Version 1 runs in **18,466 cycles** (−6.4% vs. C) and SHAKE256 in 285,399 cycles (−6.2%), with **3,776 bytes** of code and 492 bytes of stack for the permutation (+200 bytes for the second state buffer). All versions are compared in Section 8.1.
 
 #### 5.3 Analysis and Limitations of the Direct C Translation
-This initial assembly port reduces `KeccakF1600_StatePermute` execution time by **1,264 cycles (-6.4%)** while cleanly integrating into the build system under the 4,096-byte limit (**3,776 bytes**).
+The speedup remains bounded by the standard `(lo, hi)` 64-bit word layout: every circular bit rotation in the $\rho$ step still requires **5 cross-register shift and mask instructions** (`LSL`, `LSR`, `ORR`) between the upper and lower 32-bit halves.
 
-However, the speedup remains bounded by the standard `(lo, hi)` 64-bit word layout: every circular bit rotation in the $\rho$ step still requires **5 cross-register shift and mask instructions** (`LSL`, `LSR`, `ORR`) between the upper and lower 32-bit halves.
-
----
 
 ### 6. Optimized Implementation (Bit-Interleaving & Course Techniques)
 
-To overcome the 64-bit rotation bottleneck on Cortex-M4, I redesigned the permutation by applying the specific 32-bit optimization techniques covered in the course lectures:
+To overcome the 64-bit rotation bottleneck, I applied the 32-bit techniques of the lectures (pseudocode T1–T3 in Section 16.2):
 
 #### 6.1 Techniques Applied from Class
-1. **Bit-Interleaving Representation (Lecture Slides 37–40):**
-   * At the start of `KeccakF1600_StatePermute`, each 64-bit lane is split into two 32-bit words containing all **even-indexed bits** ($b_0, b_2, \dots, b_{62}$) and all **odd-indexed bits** ($b_1, b_3, \dots, b_{63}$).
-   * To perform this conversion cleanly and efficiently, I implemented Henry S. Warren's *Hacker's Delight* bit-swap algorithm shown on Slide 40 using the masks `0x22222222`, `0x0C0C0C0C`, `0x00F000F0`, and `0x0000FF00`, and reversed the process at the end of the 24 rounds.
-2. **Single-Cycle Rotations via the Arm Barrel Shifter (Lecture Slides 38–39 & 48):**
-   * In bit-interleaved form, any 64-bit rotation splits into two independent 32-bit rotations (`ROR` instructions executed in 1 cycle).
-   * In the $\theta$ step, computing $D[x] = C[x-1] \oplus \text{ROL}(C[x+1], 1)$ fuses the 1-bit rotation directly into the `EOR` instruction (`eor r0, r10, r5, ror #31`), leveraging the Cortex-M4 barrel shifter as highlighted in class.
-3. **3-Phase Plane-per-Plane Structure & Native `BIC` (Lecture Slides 43 & 48):**
-   * Each round is structured into the three explicit phases from Slide 43 (`PHASE1_THETA_PARITY`, `PHASE2_THETA_DIFF`, and `PHASE3_PLANE`).
-   * Instead of the lane-complementing transform (used on architectures without a combined AND-NOT instruction), the $\chi$ step uses Arm's native `BIC` instruction directly on the interleaved words.
+1. **Bit-interleaving (Slides 37–40):** each 64-bit lane is split into a word of its even bits and a word of its odd bits, with the *Hacker's Delight* delta swaps of Slide 40 (masks `0x22222222`, `0x0C0C0C0C`, `0x00F000F0`, `0x0000FF00`); the conversion is reversed after the 24 rounds.
+2. **Rotations in the barrel shifter (Slides 38–39, 48):** a 64-bit rotation becomes two 32-bit rotations, and in $\theta$ the 1-bit rotation of $D[x] = C[x-1] \oplus \text{ROL}(C[x+1], 1)$ is folded into the `EOR` (`eor r0, r10, r5, ror #31`).
+3. **Plane-per-plane processing and `BIC` (Slides 43, 48):** each round runs the three phases of Slide 43 (`PHASE1_THETA_PARITY`, `PHASE2_THETA_DIFF`, `PHASE3_PLANE`), and $\chi$ uses the native `BIC` (and-not) instead of the lane complementing transform.
 
 #### 6.2 Measured Results (Optimized Implementation)
 * **Cycles `KeccakF1600_StatePermute`:** **17,659 cycles** (-2,071 cycles / **-10.5%** compared to the C baseline).
 * **Cycles `SHAKE256`:** **273,294 cycles** (-31,000 cycles / **-10.2%** compared to the C baseline).
-* **Binary Code Size (`Keccakv2.S.o`):** **3,536 bytes** (240 bytes smaller than the initial assembly port, and **560 bytes below** the 4,096-byte limits).
+* **Binary Code Size (`KeccakF1600_StatePermute.S.o`):** **3,536 bytes** (240 bytes smaller than the initial assembly port, and **560 bytes below** the 4,096-byte limits).
 * **Stack Usage:** **492 bytes** for `KeccakF1600` (**1,100 bytes** for `SHAKE256`).
 
----
 
 ### 7. Version 3: Lazy Rotation and Early Theta Parity
 
-Version 2 still spends most of its time on two things that the literature (Section 16) showed how to remove: the explicit $\rho$ rotations (about 64 rotate or move instructions per round) and the separate $\theta$ parity pass that reloads all 25 lanes at the start of every round. Version 3 keeps **every technique of Version 2** (bit-interleaving, barrel-shifter `EOR`, `BIC` for $\chi$, plane-per-plane processing, ping-pong buffers, two rounds per loop iteration) and adds the following on top.
+Version 2 still spends much of its time on two things that the literature (Section 16) shows how to remove: the explicit $\rho$ rotations (about 64 rotate or move instructions per round) and the $\theta$ parity pass that reloads all 25 lanes at the start of every round. Version 3 keeps **every technique of Version 2** (bit-interleaving, barrel-shifter `EOR`, `BIC` for $\chi$, plane-per-plane processing, ping-pong buffers, 2 rounds per loop iteration) and adds the techniques below. The pseudocode is in Section 16.2 (T4–T6).
 
-* **File / function:** `shake256/KeccakF1600_StatePermute_LazyRot.S`, function `KeccakF1600_StatePermute_LazyRot`. Version 2 (`KeccakF1600_StatePermute.S`) is unchanged.
-* **Build switch:** `make PLATFORM=...` links Version 3 (it defines `KECCAK_LAZYROT`, which maps `KeccakF1600_StatePermute` to the new function in `shake256.h`, so `test.c` is unchanged). `make clean && make KECCAK=v2 PLATFORM=...` links Version 2.
-* **Generator:** the assembly is produced by `shake256/tools/gen_keccak_lazy.py`, because the rotation bookkeeping of lazy rotation is done at build time and is error-prone by hand.
+* **Files:** `shake256/KeccakF1600_StatePermute_LazyRot.S` (function `KeccakF1600_StatePermute_LazyRot`), generated by `shake256/tools/gen_keccak_lazy.py`, because the rotation bookkeeping is done at build time and is error-prone by hand. Version 2 (`KeccakF1600_StatePermute.S`) is unchanged.
+* **Build:** `make PLATFORM=...` links Version 3 (the `KECCAK_LAZYROT` define in `shake256.h` maps `KeccakF1600_StatePermute` to the new function, so `test.c` is unchanged); `make clean && make KECCAK=v2 PLATFORM=...` links Version 2.
 
-#### 7.1 Lazy rotation (Becker & Kannwischer 2022; Huang, Adomnicăi et al. 2024)
-Every 32-bit word in the state buffer now carries a **pending rotation** $o$ known at assembly time: the real value of the word $W$ is $\text{ROR}(W, o)$. Instead of rotating, the code folds the pending rotation into the **shifted second operand** of the next instruction that reads the word, which is free on the Cortex-M4 barrel shifter:
+#### 7.1 Lazy rotation [BK22, HAZ+24]
+Every 32-bit word of the state carries a **pending rotation** $o$ known at assembly time: its real value is $\text{ROR}(W, o)$. The rotation is never executed; it is folded into the **shifted second operand** of the next instruction that reads the word, which is free on the Cortex-M4 barrel shifter:
 
-* **$\theta$ + $\rho$:** $B = \text{ROT}(A \oplus D, r)$ is computed with **one** `EOR`, either `eor T, V, D, ror #(-o)` (pending rotation $o + r$) or `eor T, D, V, ror #o` (pending rotation $r$). The rotation $r$ itself is never executed; it only changes the bookkeeping. Odd rotations, which swap the even and odd words, become a simple renaming of registers (no `MOV`).
-* **$\chi$:** $E_x = B_x \oplus (\lnot B_{x+1} \wedge B_{x+2})$ with three operands that each carry a different pending rotation is done with **two** instructions, `bic e, T[x+2], T[x+1], ror #(s1-s2)` then `eor e, e, T[x], ror #(s0-s2)`, exactly like Version 2. The result carries the rotation $s_{x+2}$ (or $s_x$ with the operands swapped).
-* **$\iota$:** the round-constant table is pre-rotated by the pending rotation of lane $(0,0)$, so iota is still one `EOR`.
-* **Periodicity:** the code is a loop over 2 rounds, so the pending rotations at the end of the second round must be the same as at the start of the first (zero). The second round therefore normalises the words whose rotation is not zero with one explicit `ROR`. The generator searches the choices left in round 1 (which `EOR` form, which $\chi$ form) so that round 2 needs as few of them as possible: **37 explicit `ROR` per 2 rounds**, compared with about 128 rotate/move instructions in Version 2.
+* **$\theta$ + $\rho$** is **one** `EOR`: `eor T, V, D, ror #(-o)` (new pending rotation $o + r$) or `eor T, D, V, ror #o` (pending rotation $r$). Odd rotations, which swap the even and odd words, become a renaming of registers (no `MOV`).
+* **$\chi$** stays **two** instructions, `bic e, T2, T1, ror #(s1-s2)` and `eor e, e, T0, ror #(s0-s2)`; the result carries rotation $s_2$ (or $s_0$ with the operands swapped). **$\iota$** uses a round-constant table pre-rotated at build time.
+* **Periodicity:** the loop body covers 2 rounds, so the pending rotations must be zero again at its end. The second round normalises the remaining words with an explicit `ROR`; the generator chooses the free options of round 1 so that only **37 explicit `ROR` per 2 rounds** remain (about 128 rotate/move instructions in Version 2).
 
-#### 7.2 Early parity for $\theta$ (Keccak implementation overview, Sec. 2.4.1)
-In Version 2, each round starts by loading the 25 lanes again (25 `LDRD`) only to compute the 5 column parities $C[x]$. In Version 3 the parities of round $i+1$ are **accumulated while $\chi$ of round $i$ produces its outputs**: each output word is XORed into its column parity right after it is computed (`eor C[x], C[x], e, ror #o`, where the pending rotation is applied by the barrel shifter for free). The parities of the very first round are computed once before the loop. The 25-lane parity pass is gone.
+#### 7.2 Early parity for $\theta$ [BDPVV12 §2.4.1]
+The column parities of round $i+1$ are **accumulated while $\chi$ of round $i$ produces its outputs** (`eor C[x], C[x], e, ror #o`, the pending rotation again applied for free). They are computed once before the first round, and the 25-lane parity pass (25 `LDRD` per round) disappears.
 
-#### 7.3 Changes needed to make it fit in registers
-* **Half-wise processing.** In bit-interleaved form the even and odd words of a lane are independent in $\theta$-XOR, $\chi$ and $\iota$ (a rotation only decides *which* half is read). Each plane is therefore processed in two passes (first all even output words, then all odd ones). One pass needs only 5 parity registers, 5 $B$ registers and 4 temporaries, which fits in `r0`–`r12` + `lr`. The even parities are parked on the stack between the two passes, and $D[x]$ is computed at the end of the round for the next one.
-* **Grouped memory accesses** (the "memory access pipelining" of Huang, Adomnicăi et al.). On the Cortex-M4, consecutive single `LDR`/`STR` pipeline (about 1 cycle each), while an `LDRD` costs 3 cycles and isolated loads 2. All loads of a plane (5 state words + 4 $D$ words) and all 5 stores are grouped, so the stores of one plane and the loads of the next form one long pipelined run.
-* **Plane 0 initialises the parities** directly (the $\chi$ output is written into the parity register), which removes the `MOV` that would otherwise be needed.
-* **`PKHBT`/`PKHTB` in (de)interleaving.** The last packing step of the Hacker's Delight conversion (`UXTH`, `ORR`, `LSR`, `LSR`, `ORR`) is replaced by the two DSP pack instructions, saving 3 instructions per lane in each direction.
+#### 7.3 Fitting it into registers
+* **Half-wise processing:** in bit-interleaved form the even and odd words are independent in $\theta$, $\chi$ and $\iota$, so each round is done in two passes (even words, then odd words). One pass needs 5 parity registers, 5 $B$ registers and 4 temporaries, which fits in `r0`–`r12` + `lr`.
+* **Grouped memory accesses** ("memory access pipelining" [HAZ+24]): consecutive single `LDR`/`STR` pipeline at about 1 cycle each, while an `LDRD` costs 3 cycles. The 5 stores of a plane and the 9 loads of the next form one pipelined run.
+* **Small savings:** plane 0 writes its $\chi$ outputs directly into the parity registers (no `MOV`), and `PKHBT`/`PKHTB` replace 5 instructions of the (de)interleaving per lane and direction by 2.
 
 #### 7.4 Verification (QEMU and STM32F407)
 * `make run-qemu PLATFORM=qemu` with the unmodified `test.c`: `✓ SHAKE256 test vector PASSED`, `*** ALL GOOD ***`, also with `CFLAGS=-Werror`. Version 2 still passes with `KECCAK=v2`.
 * Extra check during development (not committed): the new permutation and the C reference permutation were run on 200 states (all-zero state plus 199 pseudo-random states): **0 mismatches**.
-* **STM32F407VG board** (same protocol as Section 2.2, `make flash-stm32 PLATFORM=stm32`, GCC 10.3.1): `✓ SHAKE256 test vector PASSED` and `*** ALL GOOD ***` in all 3 runs of Version 3 (Version 2 was run twice in the same session for comparison).
+* **STM32F407VG board** (same setup as Section 2, `make flash-stm32 PLATFORM=stm32`, GCC 10.3.1): `✓ SHAKE256 test vector PASSED` and `*** ALL GOOD ***` in all 3 runs of Version 3 (Version 2 was run twice in the same session for comparison).
 * **Constant time:** the only branches are the fixed loop ends, and all addresses are fixed offsets from `sp` (no data-dependent address or branch).
 
 #### 7.5 Results
@@ -156,8 +122,6 @@ In Version 2, each round starts by loading the 25 lanes again (25 `LDRD`) only t
 | **Cycles `KeccakF1600_StatePermute` (STM32F407)** | 17,659 | **14,915** (-15.5%) |
 | **Cycles `SHAKE256` (STM32F407)** | 273,294 | **232,167** (-15.0%) |
 | Code size (`.S.o`, incl. round constants) | 3,536 bytes | **3,368 bytes** (< 4,096) |
-| Stack (`KeccakF1600`, `test.c` on QEMU) | 492 bytes | 508 bytes |
-| Stack (`SHAKE256`, `test.c` on QEMU) | 1,108 bytes | 1,124 bytes |
 | Stack (`KeccakF1600`, STM32F407) | 492 bytes | 508 bytes |
 | Stack (`SHAKE256`, STM32F407) | 1,100 bytes | 1,116 bytes |
 | Executed instructions, `KeccakF1600` (QEMU, `tools/icount.sh`) | 11,075 | 11,487 |
@@ -166,9 +130,8 @@ In Version 2, each round starts by loading the 25 lanes again (25 `LDRD`) only t
 | `LDRD` / `STRD` per permutation | 1,874 / 770 | 75 / 175 (only in setup and $D$) |
 | Single `LDR` / `STR` per permutation | 61 / – | 2,629 / 1,346 (grouped, pipelined) |
 
-*Reading the table:* Version 3 executes slightly **more** instructions than Version 2, because the 64-bit `LDRD`/`STRD` are replaced by pairs of single `LDR`/`STR`, and because the 50 parity `EOR` per round are still needed (they are just moved into $\chi$). The gain is in **cycles**, not in instruction count: about 1,100 rotate/move instructions disappear, the 25-lane parity reload disappears, and most memory accesses now pipeline at about 1 cycle each instead of 3 cycles per `LDRD`. The measurement on the STM32F407 confirms this: 14,915 cycles instead of 17,659 (-2,744 cycles / **-15.5%**), although about 400 more instructions are executed. `test.c` was run 3 times for Version 3 and 2 times for Version 2 on the same board; the cycle counts were identical in every run, and the SHAKE256 test vector passed each time.
+*Reading the table:* Version 3 executes slightly **more** instructions than Version 2, because the 64-bit `LDRD`/`STRD` are replaced by pairs of single `LDR`/`STR`, and because the 50 parity `EOR` per round are still needed (they are just moved into $\chi$). The gain is in **cycles**, not in instruction count: about 1,100 rotate/move instructions disappear, the 25-lane parity reload disappears, and most memory accesses now pipeline at about 1 cycle each instead of 3 cycles per `LDRD`. The measurement on the STM32F407 confirms this: 14,915 cycles instead of 17,659 (-2,744 cycles / **-15.5%**), although about 400 more instructions are executed.
 
----
 
 ### 8. Summary and Conclusion (Part A)
 
@@ -187,7 +150,6 @@ In Version 2, each round starts by loading the 25 lanes again (25 `LDRD`) only t
   2. 37 explicit rotations per two rounds remain, because our loop body covers two rounds to stay below 4,096 bytes; [HAZ+24] unroll more rounds to make the lazy rotations periodic, and tune the instruction scheduling further.
 * **Requirement Compliance:** Version 2 passes all FIPS 202 test vectors on both QEMU and the physical **STM32F407VG** board, stays within the **4,096-byte** limit (**3,536 bytes**), achieves a **10.5% cycle reduction** over the C reference, and is **constant time**. Version 3 passes the test vector on both QEMU and the board, is **3,368 bytes** and constant time, and achieves a **24.4% cycle reduction** over the C reference (**15.5%** over Version 2); SHAKE256 drops to **232,167 cycles** (−23.7% vs. C).
 
----
 
 ## Part B: Optimization of ML-KEM-768 on Arm Cortex-M4
 
@@ -200,7 +162,7 @@ For Part B (Post-Quantum Cryptography), I chose **ML-KEM-768** (FIPS 203, former
 * Constant-time code, all tests passing on QEMU and on the STM32F407 board, and `test.c` left unmodified.
 * A fast Keccak from the literature may be used (no code size constraint).
 
-The AI usage statement from Part A also applies here: an AI assistant was used to help write and debug the assembly, the benchmark tooling and this report. All code was reviewed, tested against the C reference and against the official test vectors.
+The AI usage statement of Section 1 covers Part B as well.
 
 ### 10. Profiling and Optimization Plan
 
@@ -283,13 +245,7 @@ All functions use the packed representation (two coefficients per 32-bit word) a
 ### 14. Measurement Method and Results (QEMU)
 
 #### 14.1 How speed is measured in QEMU
-QEMU does not model the Cortex-M4 pipeline, so `hal_get_time()` does not return meaningful cycle counts there. To compare versions before testing on the board, I count **executed instructions**:
-
-* QEMU is run with `-accel tcg,one-insn-per-tb=on -d exec,nochain`, which logs one line per executed instruction.
-* `tools/icount.c` reads that log and counts the instructions executed between two consecutive calls to `hal_get_time()`. Both `test.c` and `bench.c` call `hal_get_time()` right before and right after each benchmarked function, so no test code had to be changed.
-* `bench.c` is a **separate firmware** (`make bench PLATFORM=qemu|stm32`) that first checks every assembly function against the original C (compiled from `ref/` under a `baseline_` prefix in `bench_ref.c`) on random inputs, then times the C and assembly versions one after the other.
-
-Instruction counts are a good first indicator but are **not cycles**: on the Cortex-M4, loads, stores and branches take more than one cycle, while the DSP multiplies take one. The real cycle counts were then measured on the STM32F407 board with the same source code (Section 15).
+QEMU has no cycle model, so during development I counted **executed instructions**: QEMU runs with `-accel tcg,one-insn-per-tb=on -d exec,nochain` (one log line per instruction), and `tools/icount.c` counts the instructions between two calls to `hal_get_time()`, which `test.c` and `bench.c` already make around each benchmark. `bench.c` is a **separate firmware** (`make bench PLATFORM=qemu|stm32`) that first checks every assembly function against the original C (compiled from `ref/` with a `baseline_` prefix) on random inputs, then times both. Instruction counts are only an indicator (loads, stores and branches take more than one cycle); the real cycle counts are in Section 15.
 
 #### 14.2 Test 1: Functional tests
 * `make run-qemu PLATFORM=qemu` (unmodified `test.c`): all three test vectors and the functional KEM test pass, `*** ALL GOOD ***`.
@@ -311,22 +267,9 @@ Instruction counts are a good first indicator but are **not cycles**: on the Cor
 
 Every assembly function is faster than its C reference.
 
-#### 14.4 Test 2: Whole KEM against the professor's baseline (executed instructions, QEMU)
+#### 14.4 Test 2: Whole KEM (executed instructions, QEMU)
 
-Measured with the unmodified `test.c` benchmarks, baseline = original `ml-kem/` code from the repository:
-
-| Operation | Baseline C | Version 1 (asm) | Speedup |
-| :--- | :---: | :---: | :---: |
-| `poly_ntt` (NTT + reduce) | 26,020 | **8,833** | **2.95×** |
-| Key generation | 1,070,621 | **581,741** | **1.84×** (−45.7%) |
-| Encapsulation | 1,201,337 | **633,252** | **1.90×** (−47.3%) |
-| Decapsulation | 1,391,649 | **696,089** | **2.00×** (−50.0%) |
-
-| Stack usage (`test.c`) | Baseline C | Version 1 |
-| :--- | :---: | :---: |
-| Key generation | 10,464 bytes | 10,256 bytes |
-| Encapsulation | 13,600 bytes | 13,392 bytes |
-| Decapsulation | 14,664 bytes | 14,456 bytes |
+With the unmodified `test.c`, the whole KEM executes 1.84× (key generation), 1.90× (encapsulation) and 2.00× (decapsulation) fewer instructions than the original `ml-kem/` code, and `poly_ntt` (NTT + reduce) 2.95× fewer. The cycle counts measured on the board are in Section 15.2.
 
 #### 14.5 Code size summary
 
@@ -340,9 +283,9 @@ Measured with the unmodified `test.c` benchmarks, baseline = original `ml-kem/` 
 ### 15. Board Results and Comparison with the State of the Art
 
 #### 15.1 Measurement protocol
-Same protocol as Part A: the STM32F407G-DISC1 board was flashed with `make flash-stm32 PLATFORM=stm32` (unmodified `test.c`) and `make flash-bench-stm32 PLATFORM=stm32` (our `bench.c`), and the output was read on USART2 (`/dev/ttyUSB0`, 115,200 baud). The cycle counts come from `hal_get_time()` (SysTick at the 24 MHz benchmark clock, no flash wait states). The baseline is the original repository code (commit `f8a81e7`), built and measured on the same board with the same toolchain (GCC 10.3.1). All runs ended with `*** ALL GOOD ***` and `*** BENCH ALL GOOD ***` (all `[OK]`).
+Same setup as Part A (Section 2), with `make flash-stm32 PLATFORM=stm32` (unmodified `test.c`) and `make flash-bench-stm32 PLATFORM=stm32` (our `bench.c`). `hal_get_time()` uses SysTick at the 24 MHz benchmark clock (no flash wait states). The baseline is the original repository code (commit `f8a81e7`), built and measured on the same board with the same toolchain (GCC 10.3.1). All runs ended with `*** ALL GOOD ***` and `*** BENCH ALL GOOD ***` (all `[OK]`).
 
-**Note on run-to-run differences.** The numbers below were taken after restarting the board with `st-flash reset` (ST-LINK debugger still attached). A later run of the same binary restarted with the board's RESET button gave the same `poly_ntt` count (11,011) but key generation, encapsulation and decapsulation each exactly 21,483 cycles lower (635,002 / 695,000 / 778,339). The tables keep the first, slightly higher (more conservative) numbers; both versions should be compared under the same reset conditions.
+**Note on run-to-run differences.** The numbers below were taken after `st-flash reset`. A run of the same binary restarted with the RESET button gave the same `poly_ntt` count but key generation, encapsulation and decapsulation each exactly 21,483 cycles lower (635,002 / 695,000 / 778,339). The tables keep the first, more conservative numbers.
 
 #### 15.2 Whole KEM on the STM32F407 (cycles, `test.c`)
 
@@ -393,7 +336,6 @@ The numbers come from two different Cortex-M4 boards, so they should be compared
 
 The remaining gap comes from techniques not used in this first version: merged NTT layers (fewer loads/stores, at the cost of code size), lazy reductions across functions, the merged matrix-vector multiplication with on-the-fly generation of the matrix (`matacc` in pqm4), and assembly compression/decompression. Decapsulation has the largest gap because it re-encrypts, so it runs the most of these non-optimized parts.
 
----
 
 ## Part C: Research Papers Used and Pseudocode of Every Optimization
 
@@ -447,8 +389,6 @@ function ROL64_BI(even, odd, r):
     if r = 2k:     return (ROL(even, k),   ROL(odd, k))
     if r = 2k+1:   return (ROL(odd, k+1),  ROL(even, k))     # halves swap roles
 ```
-Example (8-bit lane `1011 0010`): even bits `0100`, odd bits `1101`; a rotation of the lane by 2 is a rotation of each half by 1: `1000` and `1011`.
-
 ##### T2. Barrel shifter folded into $\theta$ [course slides, BDPVV12] (Part A v2, v3)
 ```
 for x in 0..4:
@@ -540,8 +480,6 @@ function MONT(p):                          # p = a·b (32 bits), returns p·2⁻
     p = p + low16(t) · 3329                # smlabb p, qq, t, p
     return p >> 16                         # result in top half; PKHTB packs two results
 ```
-Example: `a·b = 2,000,000`, `t = -1,152`, `p + t·q = -28·2¹⁶`, result `-28 ≡ 1000·2000·2⁻¹⁶ (mod 3329)`.
-
 ##### T10. Barrett reduction, bit-exact with C [Bar86] (Part B)
 ```
 v = round(2²⁶ / q) = 20159
