@@ -1,0 +1,68 @@
+\begin{document}
+% ================= TITLE PAGE =================
+\begin{titlepage}
+\thispagestyle{empty}
+\begin{tikzpicture}[remember picture,overlay]
+  \fill[navy] (current page.north west) rectangle ([yshift=-7.2cm]current page.north east);
+  \fill[accent] ([yshift=-7.2cm]current page.north west) rectangle ([yshift=-7.45cm]current page.north east);
+  \node[anchor=north west,text=white,font=\sffamily\bfseries\large,align=left]
+     at ([xshift=2.4cm,yshift=-2.2cm]current page.north west)
+     {NATIONAL TAIWAN UNIVERSITY};
+  \node[anchor=north west,text=white!80!navy,font=\sffamily\large,align=left]
+     at ([xshift=2.4cm,yshift=-3.0cm]current page.north west)
+     {Cryptographic Engineering 2026};
+  \node[anchor=north west,text=white,font=\sffamily\bfseries\fontsize{30}{36}\selectfont,align=left]
+     at ([xshift=2.4cm,yshift=-4.2cm]current page.north west)
+     {Final Project Report};
+\end{tikzpicture}
+\vspace*{6.9cm}
+
+{\sffamily\Large\color{navy}\bfseries Optimizing SHAKE256 and ML-KEM-768\\[2pt] on the Arm Cortex-M4 (STM32F407)\par}
+\vspace{0.6em}
+{\large\color{navy!80!black}
+\begin{tabular}{@{}l@{\hspace{0.8em}}l@{}}
+{\sffamily\bfseries\color{accent}Part A} & Keccak-$f[1600]$ permutation in assembly (SHAKE256)\\
+{\sffamily\bfseries\color{accent}Part B} & ML-KEM-768: NTT and polynomial arithmetic in assembly\\
+{\sffamily\bfseries\color{accent}Part C} & Research papers behind every optimization\\
+\end{tabular}\par}
+
+\vspace{2.2em}
+\begin{tcolorbox}[enhanced,colback=codebg,colframe=codeframe,boxrule=0.5pt,arc=2pt,
+   borderline west={3pt}{0pt}{accent},left=12pt,right=12pt,top=8pt,bottom=8pt]
+{\sffamily\bfseries\color{navy} Key results on the STM32F407 board}\par\vspace{0.4em}
+\renewcommand{\arraystretch}{1.35}
+\begin{tabular}{@{}p{0.47\linewidth}p{0.47\linewidth}@{}}
+\textbf{Keccak-$f[1600]$ (Part A, Version 3)} & \textbf{14,915 cycles} (\textminus24.4\% vs.\ C), 3,368 bytes \\
+\textbf{SHAKE256 (Part A)} & \textbf{232,167 cycles} (\textminus23.7\% vs.\ C) \\
+\textbf{ML-KEM-768 NTT (Part B)} & \textbf{108 bytes} of code, 2.30\texttimes{} faster than C \\
+\textbf{ML-KEM-768 decapsulation (Part B)} & \textbf{799,822 cycles}, 2.16\texttimes{} faster than the baseline \\
+\end{tabular}
+\end{tcolorbox}
+
+\vspace{0.8em}
+\begin{tcolorbox}[enhanced,colback=codebg,colframe=codeframe,boxrule=0.5pt,arc=2pt,
+   borderline west={3pt}{0pt}{accent},left=10pt,right=10pt,top=6pt,bottom=6pt]
+{\sffamily\bfseries\color{navy} About this report}\par\vspace{0.2em}
+This report covers \textbf{Part A} (SHAKE256 / Keccak-$f[1600]$, Sections 1--6) and \textbf{Part B} (ML-KEM-768, Sections 7--13). Each optimization is given with its pseudocode where it is used, and \textbf{Part C} (Section 14) maps every trick to the research paper it comes from. These papers were the starting point for optimizing the C code. All our cycle counts were measured on the STM32F407 board.
+\end{tcolorbox}
+
+\vfill
+\begin{tikzpicture}
+  \draw[navy!40,line width=0.6pt] (0,0) -- (\linewidth,0);
+\end{tikzpicture}\par\vspace{0.6em}
+\begin{tabular}{@{}l@{\hspace{1.2em}}l@{}}
+{\sffamily\color{gray}Student} & {\sffamily\bfseries\large\color{navy} Victor XIE}\\[3pt]
+{\sffamily\color{gray}Student ID} & {\sffamily\large A15922203}\\[3pt]
+{\sffamily\color{gray}Date} & {\sffamily\large December 2026}\\
+\end{tabular}
+\end{titlepage}
+
+% ================= CONTENTS =================
+\setcounter{page}{2}
+\pagestyle{fancy}
+\markboth{Contents}{Contents}
+
+{\sffamily\Large\bfseries\color{navy} Contents}\par\vspace{0.3em}
+{\color{navy!30}\rule{\linewidth}{0.6pt}}
+\makeatletter\@starttoc{toc}\makeatother
+

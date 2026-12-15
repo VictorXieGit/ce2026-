@@ -1,0 +1,888 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[a4paper,top=2.4cm,bottom=2.3cm,left=2.4cm,right=2.4cm,headheight=15pt,headsep=0.8cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{fontspec}
+\setmainfont{TeX Gyre Pagella}
+\setsansfont{TeX Gyre Heros}
+\setmonofont{DejaVu Sans Mono}[Scale=0.84]
+\usepackage{unicode-math}
+\setmathfont{TeX Gyre Pagella Math}
+\usepackage[table]{xcolor}
+\definecolor{navy}{HTML}{1F3A5F}
+\definecolor{accent}{HTML}{2E7D9A}
+\definecolor{codebg}{HTML}{F6F8FA}
+\definecolor{codeframe}{HTML}{C9D1D9}
+\definecolor{codecomment}{HTML}{5B7083}
+\definecolor{codekw}{HTML}{8A2B5B}
+\definecolor{rowgray}{HTML}{F2F4F7}
+\usepackage[most]{tcolorbox}
+\usepackage{fvextra}
+\usepackage{longtable,booktabs,array,calc,tabularx}
+\usepackage{etoolbox}
+\usepackage{titlesec}
+\usepackage{titletoc}
+\usepackage{fancyhdr}
+\usepackage{lastpage}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xurl}
+\usepackage{tikz}
+\usepackage{needspace}
+\pretocmd{\section}{\needspace{9\baselineskip}}{}{}
+\pretocmd{\subsection}{\needspace{6\baselineskip}}{}{}
+\hypersetup{colorlinks=true,linkcolor=navy,urlcolor=accent,citecolor=navy,
+  pdftitle={Cryptographic Engineering 2026 - Final Report},pdfauthor={Victor XIE}}
+
+\setlength{\parindent}{0pt}
+\setlength{\emergencystretch}{3em}
+\setlength{\parskip}{0.55em}
+\providecommand{\tightlist}{\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}}
+\setlist{topsep=3pt,leftmargin=1.4em}
+\def\LTcaptype{none}
+\AtBeginEnvironment{longtable}{\small\renewcommand{\arraystretch}{1.18}}
+\setlength{\LTpre}{0.4em}\setlength{\LTpost}{0.6em}
+
+% ---- headings ----
+\renewcommand{\thepart}{\Alph{part}}
+\titleformat{\section}{\sffamily\Large\bfseries\color{navy}}{\thesection}{0.7em}{}[{\color{navy!30}\titlerule[0.6pt]}]
+\titlespacing*{\section}{0pt}{1.4em}{0.7em}
+\titleformat{\subsection}{\sffamily\large\bfseries\color{navy!85!black}}{\thesubsection}{0.7em}{}
+\titlespacing*{\subsection}{0pt}{1.0em}{0.35em}
+\titleformat{\subsubsection}{\sffamily\normalsize\bfseries\color{navy!85!black}}{\thesubsubsection}{0.6em}{}
+
+% ---- part banner (each part starts on a new page) ----
+\newcommand{\reportpart}[2]{%
+  \clearpage
+  \refstepcounter{part}%
+  \addcontentsline{toc}{part}{Part~\thepart\quad #1}%
+  \markboth{Part \thepart: #1}{Part \thepart: #1}%
+  \begin{tcolorbox}[enhanced,colback=navy,colframe=navy,arc=2pt,boxrule=0pt,
+      left=14pt,right=14pt,top=12pt,bottom=12pt,width=\linewidth]
+    {\color{white!75!navy}\sffamily\bfseries\small PART \thepart\quad\textbullet\quad #2}\\[3pt]
+    {\color{white}\sffamily\bfseries\LARGE #1}
+  \end{tcolorbox}\vspace{0.4em}}
+
+% ---- code boxes ----
+\newcommand{\cmt}[1]{\textcolor{codecomment}{\itshape #1}}
+\newcommand{\kw}[1]{\textcolor{codekw}{\bfseries #1}}
+\newenvironment{codebox}{%
+  \begin{tcolorbox}[enhanced,breakable,colback=codebg,colframe=codeframe,boxrule=0.5pt,
+     arc=2pt,left=6pt,right=6pt,top=3pt,bottom=3pt,
+     borderline west={2.2pt}{0pt}{accent},before skip=6pt,after skip=8pt]%
+}{\end{tcolorbox}}
+
+% ---- header / footer ----
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\sffamily\footnotesize\color{navy}Cryptographic Engineering 2026 \textbullet\ Final Report}
+\fancyhead[R]{\sffamily\footnotesize\color{navy}\leftmark}
+\fancyfoot[L]{\sffamily\footnotesize\color{gray}Victor XIE \textbullet\ A15922203}
+\fancyfoot[R]{\sffamily\footnotesize\color{gray}\thepage\ / \pageref{LastPage}}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{navy!40}\leaders\hrule height \headrulewidth\hfill}}
+\renewcommand{\sectionmark}[1]{}
+
+% ---- table of contents ----
+\titlecontents{part}[0pt]{\addvspace{0.7em}\sffamily\bfseries\color{navy}}{}{}{\hfill\contentspage}[\addvspace{0.1em}]
+\titlecontents{section}[1.8em]{\addvspace{0.02em}}{\contentslabel{1.8em}}{}{\titlerule*[0.6pc]{.}\contentspage}
+\titlecontents{subsection}[4.2em]{\small\addvspace{-0.1em}}{\contentslabel{2.4em}}{}{\titlerule*[0.6pc]{.}\contentspage}
+\setcounter{tocdepth}{2}
+\begin{document}
+% ================= TITLE PAGE =================
+\begin{titlepage}
+\thispagestyle{empty}
+\begin{tikzpicture}[remember picture,overlay]
+  \fill[navy] (current page.north west) rectangle ([yshift=-7.2cm]current page.north east);
+  \fill[accent] ([yshift=-7.2cm]current page.north west) rectangle ([yshift=-7.45cm]current page.north east);
+  \node[anchor=north west,text=white,font=\sffamily\bfseries\large,align=left]
+     at ([xshift=2.4cm,yshift=-2.2cm]current page.north west)
+     {NATIONAL TAIWAN UNIVERSITY};
+  \node[anchor=north west,text=white!80!navy,font=\sffamily\large,align=left]
+     at ([xshift=2.4cm,yshift=-3.0cm]current page.north west)
+     {Cryptographic Engineering 2026};
+  \node[anchor=north west,text=white,font=\sffamily\bfseries\fontsize{30}{36}\selectfont,align=left]
+     at ([xshift=2.4cm,yshift=-4.2cm]current page.north west)
+     {Final Project Report};
+\end{tikzpicture}
+\vspace*{6.9cm}
+
+{\sffamily\Large\color{navy}\bfseries Optimizing SHAKE256 and ML-KEM-768\\[2pt] on the Arm Cortex-M4 (STM32F407)\par}
+\vspace{0.6em}
+{\large\color{navy!80!black}
+\begin{tabular}{@{}l@{\hspace{0.8em}}l@{}}
+{\sffamily\bfseries\color{accent}Part A} & Keccak-$f[1600]$ permutation in assembly (SHAKE256)\\
+{\sffamily\bfseries\color{accent}Part B} & ML-KEM-768: NTT and polynomial arithmetic in assembly\\
+{\sffamily\bfseries\color{accent}Part C} & Research papers behind every optimization\\
+\end{tabular}\par}
+
+\vspace{2.2em}
+\begin{tcolorbox}[enhanced,colback=codebg,colframe=codeframe,boxrule=0.5pt,arc=2pt,
+   borderline west={3pt}{0pt}{accent},left=12pt,right=12pt,top=8pt,bottom=8pt]
+{\sffamily\bfseries\color{navy} Key results on the STM32F407 board}\par\vspace{0.4em}
+\renewcommand{\arraystretch}{1.35}
+\begin{tabular}{@{}p{0.47\linewidth}p{0.47\linewidth}@{}}
+\textbf{Keccak-$f[1600]$ (Part A, Version 3)} & \textbf{14,915 cycles} (\textminus24.4\% vs.\ C), 3,368 bytes \\
+\textbf{SHAKE256 (Part A)} & \textbf{232,167 cycles} (\textminus23.7\% vs.\ C) \\
+\textbf{ML-KEM-768 NTT (Part B)} & \textbf{108 bytes} of code, 2.30\texttimes{} faster than C \\
+\textbf{ML-KEM-768 decapsulation (Part B)} & \textbf{799,822 cycles}, 2.16\texttimes{} faster than the baseline \\
+\end{tabular}
+\end{tcolorbox}
+
+\vspace{0.8em}
+\begin{tcolorbox}[enhanced,colback=codebg,colframe=codeframe,boxrule=0.5pt,arc=2pt,
+   borderline west={3pt}{0pt}{accent},left=10pt,right=10pt,top=6pt,bottom=6pt]
+{\sffamily\bfseries\color{navy} About this report}\par\vspace{0.2em}
+This report covers \textbf{Part A} (SHAKE256 / Keccak-$f[1600]$, Sections 1--6) and \textbf{Part B} (ML-KEM-768, Sections 7--13). Each optimization is given with its pseudocode where it is used, and \textbf{Part C} (Section 14) maps every trick to the research paper it comes from. These papers were the starting point for optimizing the C code. All our cycle counts were measured on the STM32F407 board.
+\end{tcolorbox}
+
+\vfill
+\begin{tikzpicture}
+  \draw[navy!40,line width=0.6pt] (0,0) -- (\linewidth,0);
+\end{tikzpicture}\par\vspace{0.6em}
+\begin{tabular}{@{}l@{\hspace{1.2em}}l@{}}
+{\sffamily\color{gray}Student} & {\sffamily\bfseries\large\color{navy} Victor XIE}\\[3pt]
+{\sffamily\color{gray}Student ID} & {\sffamily\large A15922203}\\[3pt]
+{\sffamily\color{gray}Date} & {\sffamily\large December 2026}\\
+\end{tabular}
+\end{titlepage}
+
+% ================= CONTENTS =================
+\setcounter{page}{2}
+\pagestyle{fancy}
+\markboth{Contents}{Contents}
+
+{\sffamily\Large\bfseries\color{navy} Contents}\par\vspace{0.3em}
+{\color{navy!30}\rule{\linewidth}{0.6pt}}
+\makeatletter\@starttoc{toc}\makeatother
+
+
+\reportpart{Optimization of SHAKE256 on Arm Cortex-M4}{Classical cryptography}
+
+\section{Introduction and AI Usage}
+
+For Part A (Classical Cryptography), I chose to optimize the \textbf{SHAKE256} extendable-output
+function (FIPS 202) on the \textbf{STM32F407VG} microcontroller (Arm Cortex-M4). The goal is to
+rewrite the \textbf{Keccak-\(f[1600]\)} permutation in Armv7E-M assembly as fast as possible while
+meeting the project constraints:
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Code size:} the permutation must not exceed \textbf{4,096 bytes} (no round unrolling). All
+  my versions keep the loop structure of the C reference, which runs the 24 rounds as 12 iterations
+  of 2 rounds (\texttt{round\ +=\ 2}, alternating between two state copies); no further rounds are
+  unrolled.
+\item
+  \textbf{Constant time:} no secret-dependent branches or memory accesses.
+\item
+  \textbf{Correctness:} all test vectors pass on QEMU and on the STM32F407 board.
+\end{itemize}
+
+\subsection*{AI Tools Usage Statement}
+
+In accordance with the course AI policy, I used an AI assistant (Claude, by Anthropic). I first
+implemented the algorithms of Parts A and B myself from the C reference code and the pseudocode of
+the papers listed in Part C, and the AI was used to correct and debug these implementations. For
+Version 3 of the Keccak permutation (Section 5), the AI generated the assembly from the
+lazy-rotation and early-parity techniques of {[}BK22, HAZ+24, BDPVV12{]}. The AI also helped write
+this report. I reviewed and tested all code on the board, and I can explain every part of it.
+
+\section{Optimization Plan}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Version 1 (direct translation of the C code):} each 64-bit lane in a pair of 32-bit
+  registers, two state buffers, \texttt{BIC} for \(\chi\).
+\item
+  \textbf{Version 2 (techniques of the lectures):} bit-interleaving, rotations folded into the
+  barrel shifter, plane-per-plane processing with \texttt{BIC}.
+\item
+  \textbf{Version 3 (techniques of the literature, on top of Version 2):} lazy rotation, early
+  parity for \(\theta\), and memory access pipelining.
+\item
+  \textbf{Evaluation:} cycles against the C baseline and the state of the art, code size and stack.
+\end{enumerate}
+
+\section{Version 1: Direct Translation from C}
+
+Version 1 translates the C reference, which already uses the plane-per-plane structure of the Keccak
+team {[}BDPVV12, Sec. 2.4{]} with two rounds per loop iteration, directly into assembly:
+
+\begin{itemize}
+\tightlist
+\item
+  each 64-bit lane is a \texttt{(lo,\ hi)} register pair, loaded and stored with
+  \texttt{LDRD}/\texttt{STRD};
+\item
+  two 200-byte state buffers on the stack alternate as input and output of the rounds;
+\item
+  \(\chi\) uses the native \texttt{BIC} (and-not) instruction, so the lane complementing transform
+  of {[}BDPVV12, Sec. 2.2{]} is not needed.
+\end{itemize}
+
+It runs in \textbf{18,466 cycles} (−6.4\% vs.~C) with \textbf{3,776 bytes} of code. The speedup is
+limited by the \texttt{(lo,\ hi)} layout: every 64-bit rotation of \(\rho\) still needs \textbf{5
+instructions} (\texttt{LSL}, \texttt{LSR}, \texttt{ORR} across the two halves).
+
+\section{Version 2: Bit-Interleaving and Course Techniques}
+
+To overcome the 64-bit rotation bottleneck, I applied the 32-bit techniques of the lectures, which
+come from the Keccak implementation overview {[}BDPVV12{]} and \emph{Hacker's Delight} {[}War12{]}.
+
+\subsection{Techniques Applied from Class}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Bit-interleaving (Slides 37--40, {[}BDPVV12, Sec. 2.1{]}):} each 64-bit lane is split into
+  a word of its even bits and a word of its odd bits, with the \emph{Hacker's Delight} delta swaps
+  of Slide 40 {[}War12{]} (masks \texttt{0x22222222}, \texttt{0x0C0C0C0C}, \texttt{0x00F000F0},
+  \texttt{0x0000FF00}); the conversion is reversed after the 24 rounds. A 64-bit rotation then
+  becomes two independent 32-bit rotations:
+\end{enumerate}
+
+\begin{codebox}
+\begin{Verbatim}[commandchars=\\\{\},fontsize=\footnotesize,breaklines=true]
+\kw{function} DELTA_SWAP(x, m, s):          \cmt{# swap bits selected by m with the bits s higher}
+    t = (x ⊕ (x >> s)) ∧ m             \cmt{# eor t, x, x, lsr #s ; and t, t, m}
+    \kw{return} x ⊕ t ⊕ (t << s)            \cmt{# eor x, x, t ; eor x, x, t, lsl #s}
+
+\kw{function} INTERLEAVE(lo, hi):           \cmt{# lane = hi:lo  ->  (even bits, odd bits)}
+    \kw{for} (m, s) \kw{in} [(0x22222222,1), (0x0C0C0C0C,2), (0x00F000F0,4), (0x0000FF00,8)]:
+        lo = DELTA_SWAP(lo, m, s); hi = DELTA_SWAP(hi, m, s)  \cmt{# [odd | even] per word}
+    even = (hi << 16) | (lo ∧ 0xFFFF)
+    odd  = (hi ∧ 0xFFFF0000) | (lo >> 16)
+    \kw{return} (even, odd)
+
+\kw{function} ROL64_BI(even, odd, r):       \cmt{# 64-bit rotation = two 32-bit rotations}
+    \kw{if} r = 2k:     \kw{return} (ROL(even, k),   ROL(odd, k))
+    \kw{if} r = 2k+1:   \kw{return} (ROL(odd, k+1),  ROL(even, k))     \cmt{# halves swap roles}
+\end{Verbatim}
+\end{codebox}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\setcounter{enumi}{1}
+\tightlist
+\item
+  \textbf{Rotations in the barrel shifter (Slides 38--39, 48):} the Cortex-M4 can rotate the second
+  operand of an ALU instruction for free, so in \(\theta\) the 1-bit rotation of
+  \(D[x] = C[x-1] \oplus \text{ROL}(C[x+1], 1)\) costs nothing:
+\end{enumerate}
+
+\begin{codebox}
+\begin{Verbatim}[commandchars=\\\{\},fontsize=\footnotesize,breaklines=true]
+\kw{for} x \kw{in} 0..4:
+    D[x].even = C[x-1].even ⊕ ROR(C[x+1].odd, 31)    \cmt{# one eor with ror #31}
+    D[x].odd  = C[x-1].odd  ⊕ C[x+1].even
+\end{Verbatim}
+\end{codebox}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\setcounter{enumi}{2}
+\tightlist
+\item
+  \textbf{Plane-per-plane processing and \texttt{BIC} (Slides 43, 48, {[}BDPVV12, Sec. 2.4{]}):}
+  each round runs the three phases of Slide 43 (column parities, \(D\), then one output plane at a
+  time), and \(\chi\) uses the native \texttt{BIC} instead of the lane complementing transform:
+\end{enumerate}
+
+\begin{codebox}
+\begin{Verbatim}[commandchars=\\\{\},fontsize=\footnotesize,breaklines=true]
+\kw{for} y \kw{in} 0..4:                                       \cmt{# output plane}
+    \kw{for} x \kw{in} 0..4:
+        (x', y') = source lane of B[x, y] under π
+        B[x] = ROL64_BI(A[x', y'] ⊕ D[x'], r[x', y']) \cmt{# θ + ρ + π}
+    \kw{for} x \kw{in} 0..4:
+        E[x, y] = B[x] ⊕ (¬B[x+1] ∧ B[x+2])          \cmt{# bic t, B2, B1 ; eor e, t, B0}
+    \kw{if} y = 0: E[0, 0] = E[0, 0] ⊕ RC[i]               \cmt{# ι}
+\end{Verbatim}
+\end{codebox}
+
+\subsection{Measured Results}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{\texttt{KeccakF1600}:} \textbf{17,659 cycles} (−10.5\% vs.~C); \textbf{SHAKE256:}
+  \textbf{273,294 cycles} (−10.2\% vs.~C).
+\item
+  \textbf{Code size:} \textbf{3,536 bytes} (240 bytes less than Version 1); \textbf{stack:} 492
+  bytes for the permutation (1,100 bytes for SHAKE256).
+\end{itemize}
+
+\section{Version 3: Lazy Rotation and Early Theta Parity}
+
+Version 2 still spends much of its time on two things that the literature shows how to remove: the
+explicit \(\rho\) rotations (about 64 rotate or move instructions per round) and the \(\theta\)
+parity pass that reloads all 25 lanes at the start of every round. Version 3 keeps \textbf{every
+technique of Version 2} and adds the three techniques below. Because the rotation bookkeeping of
+lazy rotation is done at build time and is error-prone by hand, the assembly of Version 3 is
+produced by a small generator script; Version 2 is kept unchanged.
+
+\subsection{Lazy rotation {[}BK22, HAZ+24{]}}
+
+Becker and Kannwischer {[}BK22{]} remove the explicit rotations of Keccak on AArch64 by folding them
+into the barrel shifter of later instructions, and Huang, Adomnicăi et al.~{[}HAZ+24{]} adapt this
+to ARMv7-M. In Version 3 every 32-bit word of the state carries a \textbf{pending rotation} \(o\)
+known at assembly time: its real value is \(\text{ROR}(W, o)\). The rotation is never executed; it
+is folded into the \textbf{shifted second operand} of the next instruction that reads the word:
+
+\begin{codebox}
+\begin{Verbatim}[commandchars=\\\{\},fontsize=\footnotesize,breaklines=true]
+\cmt{# θ + ρ for one 32-bit half: B = ROR(V_real ⊕ D, rho), with V_real = ROR(V, oV)}
+option 1:  T = V ⊕ ROR(D, -oV)        \cmt{# eor T, V, D, ror #(32-oV)   → o(T) = oV + rho}
+option 2:  T = D ⊕ ROR(V, oV)         \cmt{# eor T, D, V, ror #oV        → o(T) = rho}
+                                      \cmt{# rho itself is never executed}
+
+\cmt{# χ: E = B0 ⊕ (¬B1 ∧ B2) with Bk = ROR(Tk, sk) (pending rotations s0, s1, s2)}
+u = T2 ∧ ¬ROR(T1, s1 - s2)            \cmt{# bic u, T2, T1, ror #(s1-s2)  → o(u) = s2}
+variant A:  E = u ⊕ ROR(T0, s0 - s2)  \cmt{# eor e, u, T0, ror #(s0-s2)   → o(E) = s2}
+variant B:  E = T0 ⊕ ROR(u, s2 - s0)  \cmt{# eor e, T0, u, ror #(s2-s0)   → o(E) = s0}
+
+\cmt{# ι: round constants pre-rotated at build time}
+E00 = E00 ⊕ ROL(RC[i], o(E00))
+
+\cmt{# the loop body covers 2 rounds, so rotations must be zero again at its end}
+\kw{in} round 2: \kw{if} o(E) ≠ 0: E = ROR(E, o(E))     \cmt{# explicit ror}
+\end{Verbatim}
+\end{codebox}
+
+Odd rotations, which swap the even and odd words, become a renaming of registers (no \texttt{MOV}).
+The generator enumerates the free choices (option 1/2 for each word, variant A/B for each \(\chi\)
+output) so that only \textbf{37 explicit \texttt{ROR} per 2 rounds} remain, instead of about 128
+rotate/move instructions in Version 2.
+
+\subsection{\texorpdfstring{Early parity for \(\theta\) {[}BDPVV12, Sec.
+2.4.1{]}}{Early parity for \textbackslash theta {[}BDPVV12, Sec. 2.4.1{]}}}
+
+The Keccak implementation overview describes how the column parities of round \(i+1\) can be
+\textbf{accumulated while \(\chi\) of round \(i\) produces its outputs} (its Algorithm 2). The
+pending rotation of each output word is again applied for free
+(\texttt{eor\ C{[}x{]},\ C{[}x{]},\ e,\ ror\ \#o}), and the 25-lane parity pass (25 \texttt{LDRD}
+per round) disappears:
+
+\begin{codebox}
+\begin{Verbatim}[commandchars=\\\{\},fontsize=\footnotesize,breaklines=true]
+C = column_parities(A)                       \cmt{# only once, before round 0}
+\kw{for} i \kw{in} 0..23:
+    D = THETA_D(C)
+    C_next = 0
+    \kw{for} y \kw{in} 0..4:
+        \kw{for} x \kw{in} 0..4:
+            E[x, y] = CHI_IOTA(...)          \cmt{# as in Version 2}
+            C_next[x] = C_next[x] ⊕ E[x, y]  \cmt{# next round's parity, E in a register}
+    C = C_next                               \cmt{# no 25-lane reload in round i+1}
+\end{Verbatim}
+\end{codebox}
+
+\subsection{Half-wise processing and memory access pipelining {[}HAZ+24{]}}
+
+To keep the 5 parity words in registers, each round is done in two passes (even words, then odd
+words), which is possible because the two halves are independent in \(\theta\), \(\chi\) and
+\(\iota\). One pass needs 5 parity registers, 5 \(B\) registers and 4 temporaries, which fits in
+\texttt{r0}--\texttt{r12} + \texttt{lr}. Following the ``memory access pipelining'' of {[}HAZ+24{]},
+loads and stores are grouped: on the Cortex-M4 consecutive single \texttt{LDR}/\texttt{STR} pipeline
+at about 1 cycle each, while an \texttt{LDRD} costs 3 cycles {[}ARM-TRM{]}.
+
+\begin{codebox}
+\begin{Verbatim}[commandchars=\\\{\},fontsize=\footnotesize,breaklines=true]
+\kw{for} h \kw{in} \{even, odd\}:                    \cmt{# 2 passes: only 5 parity registers needed}
+    \kw{for} y \kw{in} 0..4:
+        T[0..4]  = LDR ×5 (source words) \cmt{# consecutive LDRs pipeline (~1 cycle each)}
+        Dw[0..3] = LDR ×4 (D words)
+        θ/ρ and χ (5.1), parity (5.2)
+        STR ×5 (E words)                 \cmt{# followed directly by the next plane's LDRs}
+    \kw{if} h = even: park C_even on the stack
+D = THETA_D(C_even, C_odd)
+\end{Verbatim}
+\end{codebox}
+
+Two small savings complete Version 3: plane 0 writes its \(\chi\) outputs directly into the parity
+registers (no \texttt{MOV}), and the DSP pack instructions \texttt{PKHBT}/\texttt{PKHTB} replace 5
+instructions of the (de)interleaving per lane and direction by 2.
+
+\subsection{Results}
+
+\begin{center}\small
+\rowcolors{2}{white}{rowgray}
+\begin{tabularx}{\linewidth}{>{\hsize=1.208\hsize\raggedright\arraybackslash}X >{\hsize=0.597\hsize\centering\arraybackslash}X >{\hsize=1.194\hsize\centering\arraybackslash}X}
+\toprule
+\rowcolor{navy!8}\textbf{Metric} & \textbf{Version 2} & \textbf{Version 3 (lazy rotation + early parity)} \\
+\midrule
+\textbf{Cycles \texttt{KeccakF1600} (STM32F407)} & 17,659 & \textbf{14,915} (−15.5\%) \\
+\textbf{Cycles \texttt{SHAKE256} (STM32F407)} & 273,294 & \textbf{232,167} (−15.0\%) \\
+Code size (incl. round constants) & 3,536~bytes & \textbf{3,368~bytes} (< 4,096) \\
+Stack (\texttt{KeccakF1600} / \texttt{SHAKE256}) & 492 / 1,100~bytes & 508 / 1,116~bytes \\
+Executed instructions per permutation & 11,075 & 11,487 \\
+Explicit rotate/move instructions per permutation & 1,542 & 446 \\
+\texttt{LDRD} / \texttt{STRD} per permutation & 1,874 / 770 & 75 / 175 (only in setup and $D$) \\
+Single \texttt{LDR} / \texttt{STR} per permutation & 61 / – & 2,629 / 1,346 (grouped, pipelined) \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Version 3 executes slightly \textbf{more} instructions than Version 2, because each 64-bit
+\texttt{LDRD}/\texttt{STRD} becomes two single \texttt{LDR}/\texttt{STR}, and because the 50 parity
+\texttt{EOR} per round are still needed (they are only moved into \(\chi\)). The gain is in
+\textbf{cycles}: about 1,100 rotate/move instructions disappear, the 25-lane parity reload
+disappears, and most memory accesses now pipeline at about 1 cycle each instead of 3 cycles per
+\texttt{LDRD}. On the board this gives \textbf{14,915 cycles instead of 17,659} (−15.5\%).
+
+\section{Summary and Comparison with the State of the Art (Part A)}
+
+\subsection{Performance Comparison on STM32F407VG}
+
+\begin{center}\small
+\rowcolors{2}{white}{rowgray}
+\begin{tabularx}{\linewidth}{>{\hsize=1.314\hsize\raggedright\arraybackslash}X >{\hsize=0.944\hsize\centering\arraybackslash}X >{\hsize=0.705\hsize\centering\arraybackslash}X >{\hsize=1.103\hsize\centering\arraybackslash}X >{\hsize=0.830\hsize\centering\arraybackslash}X >{\hsize=1.103\hsize\centering\arraybackslash}X}
+\toprule
+\rowcolor{navy!8}\textbf{Version} & \textbf{\texttt{KeccakF1600} (cycles)} & \textbf{\texttt{SHAKE256} (cycles)} & \textbf{Stack (\texttt{KeccakF1600})} & \textbf{Code size} & \textbf{Speedup (\texttt{KeccakF1600})} \\
+\midrule
+\textbf{C reference} & 19,730 & 304,294 & 292~bytes & 5,316~bytes & Reference \\
+Version 1 (C translation) & 18,466 & 285,399 & 492~bytes & 3,776~bytes & −6.4\% \\
+Version 2 (bit-interleaving) & 17,659 & 273,294 & 492~bytes & 3,536~bytes & −10.5\% \\
+\textbf{Version 3 (v2 + lazy rotation + early parity)} & \textbf{14,915} & \textbf{232,167} & 508~bytes & \textbf{3,368~bytes} & \textbf{−24.4\%} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Comparison with the State of the Art}
+
+Highly optimized Cortex-M4 implementations reach 11,749 cycles (XKCP, as measured in {[}HAZ+24{]})
+and 9,242 cycles ({[}HAZ+24{]}, lazy rotation and memory access pipelining). Version 3 applies the
+same two ideas on top of Version 2, which reduces the cost of explicit rotations, the parity pass
+and non-pipelined \texttt{LDRD}. At 14,915 cycles it closes about 46\% of the gap between Version 2
+and XKCP, and about 33\% of the gap to {[}HAZ+24{]}; it still takes 1.27× the cycles of XKCP and
+1.61× those of {[}HAZ+24{]}. The remaining difference comes mainly from:
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  My permutation converts to and from the bit-interleaved representation on every call (roughly
+  1,900 executed instructions) to keep the standard 64-bit state interface used by the SHAKE256 code
+  and the provided tests, whereas state-of-the-art libraries keep the state interleaved during the
+  whole absorb and squeeze phases (as the pqm4 Keccak used in Part B does).
+\item
+  37 explicit rotations per two rounds remain, because the loop body covers only two rounds to stay
+  below 4,096 bytes; {[}HAZ+24{]} unroll more rounds to make the lazy rotations periodic, and tune
+  the instruction scheduling further.
+\end{enumerate}
+
+\reportpart{Optimization of ML-KEM-768 on Arm Cortex-M4}{Post-quantum cryptography}
+
+\section{Introduction and Choice of Topic}
+
+For Part B (Post-Quantum Cryptography), I chose \textbf{ML-KEM-768} (FIPS 203, formerly Kyber768),
+starting from the reference C implementation provided with the course. The course requirements for
+ML-KEM are:
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{NTT in assembly}, with a code size limit of \textbf{1,024 bytes} (twiddle factors
+  excluded). The NTT is graded on \textbf{code size first}, then speed.
+\item
+  \textbf{At least two other polynomial functions in assembly}, each \textbf{faster} than the C
+  reference.
+\item
+  Constant-time code, all tests passing on QEMU and on the STM32F407 board, and the provided tests
+  left unmodified.
+\item
+  A fast Keccak from the literature may be used (no code size constraint).
+\end{itemize}
+
+\section{Profiling and Optimization Plan}
+
+An earlier profiling run of the reference implementation gave the following approximate breakdown of
+the run time:
+
+\begin{center}\small
+\rowcolors{2}{white}{rowgray}
+\begin{tabularx}{\linewidth}{>{\hsize=1.239\hsize\raggedright\arraybackslash}X >{\hsize=0.761\hsize\centering\arraybackslash}X}
+\toprule
+\rowcolor{navy!8}\textbf{Component} & \textbf{Share of ML-KEM-768 run time (reference C)} \\
+\midrule
+Keccak (SHAKE128 / SHAKE256 / SHA3) & \textasciitilde{}54\% \\
+NTT + inverse NTT & \textasciitilde{}12\% \\
+Modular reductions (Barrett / Montgomery) & \textasciitilde{}12\% \\
+Base multiplication in the NTT domain & \textasciitilde{}7\% \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+The plan follows this profile:
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Keccak:} replace the C permutation by a state-of-the-art Cortex-M4 assembly
+  implementation.
+\item
+  \textbf{NTT:} write the smallest possible looped NTT in assembly.
+\item
+  \textbf{Other polynomial functions:} inverse NTT, base multiplication, Barrett reduction,
+  conversion to Montgomery form, addition and subtraction.
+\item
+  \textbf{Measure} every function against the C reference and the whole KEM against the course
+  baseline.
+\end{enumerate}
+
+In the C code, the replaced functions became thin wrappers that call the assembly, so the rest of
+the KEM is unchanged.
+
+\section{Keccak: State-of-the-Art Implementation from pqm4}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Source:} the Keccak-f{[}1600{]} permutation of \textbf{pqm4} {[}KRSS19{]}, the reference
+  benchmarking framework for post-quantum cryptography on the Cortex-M4.
+\item
+  \textbf{Authors:} the Keccak team (G. Bertoni, J. Daemen, M. Peeters, G. Van Assche, R. Van Keer)
+  through the XKCP package, with further optimizations by A. Adomnicăi {[}HAZ+24{]}; released under
+  CC0 (public domain).
+\item
+  \textbf{Why:} Keccak takes more than half of the run time, the assignment allows a published
+  implementation, and this one is among the fastest ARMv7-M Keccak implementations and the one used
+  by all ML-KEM implementations in pqm4, so our results are directly comparable with the literature.
+  It keeps the state bit-interleaved between calls, so the hash functions were adapted to read and
+  write the state only through its byte conversion functions.
+\end{itemize}
+
+\section{NTT in Assembly}
+
+The NTT is graded mainly on code size, so it is written to be as small as possible. The method
+follows the Cortex-M4 Kyber implementation of Botros, Kannwischer and Schwabe {[}BKS19{]} (packed
+halfwords and 2-instruction Montgomery multiplication with the DSP instructions) and the reduction
+analysis of Alkim et al.~{[}ABCG20{]}, without their layer merging, which would cost code size.
+
+\textbf{Packed halfwords {[}BKS19{]}.} One 32-bit register holds two 16-bit coefficients, so one
+\texttt{LDR} loads two coefficients and the DSP instructions process both:
+
+\begin{codebox}
+\begin{Verbatim}[commandchars=\\\{\},fontsize=\footnotesize,breaklines=true]
+w = (c1 << 16) | (c0 ∧ 0xFFFF)             \cmt{# one LDR loads two coefficients}
+SADD16 r, a, b  → (a1+b1 | a0+b0)
+SSUB16 r, a, b  → (a1-b1 | a0-b0)
+\end{Verbatim}
+\end{codebox}
+
+\textbf{Montgomery multiplication in 2 instructions {[}Mon85, Sei18, BKS19{]}.} With \texttt{qq}
+holding \(q = 3329\) in its bottom half and \(-q^{-1} \bmod 2^{16} = 3327\) in its top half:
+
+\begin{codebox}
+\begin{Verbatim}[commandchars=\\\{\},fontsize=\footnotesize,breaklines=true]
+\kw{function} MONT(p):                          \cmt{# p = a·b → p·2⁻¹⁶ mod q in the top half}
+    t = low16(p) · 3327                    \cmt{# smulbt t, p, qq}
+    p = p + low16(t) · 3329                \cmt{# smlabb p, qq, t, p}
+    \kw{return} p >> 16                         \cmt{# PKHTB packs two results into one word}
+\end{Verbatim}
+\end{codebox}
+
+\textbf{Cooley--Tukey NTT, two butterflies per iteration.} Since every layer has \texttt{len\ ≥\ 2},
+\texttt{r{[}j{]}} and \texttt{r{[}j+1{]}} share the same twiddle, so each iteration does two
+butterflies with one load and one store per operand. There is one loop nest (layer, group,
+butterfly) with nothing unrolled, the loop ends are pointer comparisons (no counter registers), and
+the existing twiddle table is reused. As in the C code and following {[}ABCG20{]}, no reduction is
+done between layers:
+
+\begin{codebox}
+\begin{Verbatim}[commandchars=\\\{\},fontsize=\footnotesize,breaklines=true]
+k = 1
+\kw{for} len \kw{in} 128, 64, ..., 2:                \cmt{# 7 layers}
+    \kw{for} start \kw{in} 0, 2·len, ...:
+        ζ = zetas[k++]
+        \kw{for} j \kw{in} start .. start+len-1 \kw{step} 2:
+            A = (r[j+1] | r[j]);  B = (r[j+len+1] | r[j+len])  \cmt{# 2 LDR}
+            T = (MONT(ζ·b1) | MONT(ζ·b0))               \cmt{# smulbb/smulbt, 2×MONT, pkhtb}
+            (r[j+len+1] | r[j+len]) = A - T             \cmt{# ssub16}
+            (r[j+1] | r[j])         = A + T             \cmt{# sadd16}
+\cmt{# |c| grows by < q per layer: after 7 layers |c| < 8q < 2¹⁵; one Barrett at the end}
+\end{Verbatim}
+\end{codebox}
+
+\textbf{Result:} the NTT is \textbf{108 bytes} (including a 4-byte literal pool), against 196 bytes
+for the C code at \texttt{-O3}, i.e.~10.5\% of the 1,024-byte limit.
+
+\section{Other Polynomial Functions in Assembly}
+
+All functions use packed halfwords and the DSP instructions.
+
+\textbf{Inverse NTT (196 bytes): Gentleman--Sande butterflies {[}BKS19{]}.} Two butterflies per
+iteration. The sum is Barrett-reduced, the difference is multiplied by the twiddle with Montgomery.
+To save registers, the twiddle and the Barrett constant \(v = 20159\) share one register (built with
+one \texttt{PKHBT} per group), so the rounding constant \(2^{25}\) can stay in a register. A last
+loop multiplies by \(f = 1441\) (mont²/128), as in the C code.
+
+\begin{codebox}
+\begin{Verbatim}[commandchars=\\\{\},fontsize=\footnotesize,breaklines=true]
+\kw{for} each butterfly (a, b) with twiddle ζ:
+    a' = BARRETT(a + b)
+    b' = MONT(ζ · (b - a))
+ZV = (ζ << 16) | v                         \cmt{# ζ and Barrett constant share one register}
+\kw{finally}: r[i] = MONT(r[i] · 1441)
+\end{Verbatim}
+\end{codebox}
+
+\textbf{Base multiplication (152 bytes) with \texttt{SMUADX} and lazy reduction {[}BKS19,
+AHKS22{]}.} For each pair \((a_0 + a_1X)(b_0 + b_1X) \bmod (X^2 - \zeta)\), the C code uses 5
+Montgomery reductions; the assembly uses \textbf{3}. The cross term is one \texttt{SMUADX} (dual
+multiply with exchanged halves), and \(a_0 b_0\) is added before reducing (lazy reduction):
+
+\begin{codebox}
+\begin{Verbatim}[commandchars=\\\{\},fontsize=\footnotesize,breaklines=true]
+x  = MONT(a1·b1)                           \cmt{# smultt + MONT}
+r0 = MONT(x·ζ + a0·b0)                     \cmt{# smultb; smlabb adds a0·b0 before reducing}
+r1 = MONT(a0·b1 + a1·b0)                   \cmt{# one smuadx, then one MONT}
+\cmt{# |x·ζ + a0·b0| < q²/2 + q² < 2¹⁵·q, inside the input range of MONT}
+\end{Verbatim}
+\end{codebox}
+
+\textbf{Barrett reduction (98 bytes) {[}Bar86{]}.} Same constant and rounding as the C code, so the
+result is \textbf{bit-exact} (important because it is serialized afterwards); verified on all 65,536
+possible \texttt{int16} inputs:
+
+\begin{codebox}
+\begin{Verbatim}[commandchars=\\\{\},fontsize=\footnotesize,breaklines=true]
+v = round(2²⁶ / q) = 20159
+\kw{function} BARRETT(a):
+    t = (v·a + 2²⁵) >> 26                  \cmt{# smlabb t, a, v, 2^25 ; asr t, t, #26}
+    \kw{return} a - t·q                         \cmt{# smulbb; pkhbt; ssub16 (two coefficients)}
+\end{Verbatim}
+\end{codebox}
+
+\textbf{To Montgomery form (58 bytes):} multiplication by \(2^{32} \bmod q = 1353\) followed by
+\texttt{MONT}, two coefficients per word.
+
+\textbf{Addition / subtraction (40 bytes each):} memory-bound, so \texttt{LDM}/\texttt{STM} move 4
+words (8 coefficients) per instruction at \(1 + n\) cycles {[}ARM-TRM{]}, and
+\texttt{SADD16}/\texttt{SSUB16} process two coefficients per instruction (bit-exact, same 16-bit
+wrap-around as C):
+
+\begin{codebox}
+\begin{Verbatim}[commandchars=\\\{\},fontsize=\footnotesize,breaklines=true]
+\kw{repeat} 32 \kw{times}:                           \cmt{# 256 coefficients}
+    LDM a!, \{4 words\}; LDM b!, \{4 words\}
+    4 × SADD16 (or SSUB16)
+    STM r!, \{4 words\}
+\end{Verbatim}
+\end{codebox}
+
+\textbf{Constant time.} No assembly function has a data-dependent branch or memory address: loop
+bounds depend only on the fixed polynomial size, twiddles are read sequentially, and the DSP
+multiplies have a fixed latency on the Cortex-M4. Because the code reads two coefficients per word
+and \texttt{LDM}/\texttt{STM} need word-aligned addresses, the polynomial type was declared 4-byte
+aligned.
+
+\section{Per-Function Comparison and Code Size}
+
+\subsection{Per-function comparison (executed instructions)}
+
+\begin{center}\small
+\rowcolors{2}{white}{rowgray}
+\begin{tabularx}{\linewidth}{>{\hsize=1.758\hsize\raggedright\arraybackslash}X >{\hsize=0.832\hsize\centering\arraybackslash}X >{\hsize=0.747\hsize\centering\arraybackslash}X >{\hsize=0.663\hsize\centering\arraybackslash}X}
+\toprule
+\rowcolor{navy!8}\textbf{Function} & \textbf{C reference} & \textbf{Assembly} & \textbf{Speedup} \\
+\midrule
+\texttt{ntt} & 17,871 & \textbf{7,392} & \textbf{2.42×} \\
+\texttt{invntt} & 26,221 & \textbf{12,524} & \textbf{2.09×} \\
+\texttt{poly\_basemul\_montgomery} & 6,409 & \textbf{2,058} & \textbf{3.11×} \\
+\texttt{poly\_reduce} & 2,568 & \textbf{1,416} & \textbf{1.81×} \\
+\texttt{poly\_tomont} & 3,334 & \textbf{1,416} & \textbf{2.35×} \\
+\texttt{poly\_add} & 1,546 & \textbf{295} & \textbf{5.24×} \\
+\texttt{poly\_sub} & 1,546 & \textbf{295} & \textbf{5.24×} \\
+\texttt{KeccakF1600} (C vs pqm4) & 15,628 & \textbf{9,164} & \textbf{1.71×} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Code size}
+
+\begin{center}\small
+\rowcolors{2}{white}{rowgray}
+\begin{tabularx}{\linewidth}{>{\hsize=1.526\hsize\raggedright\arraybackslash}X >{\hsize=0.474\hsize\centering\arraybackslash}X}
+\toprule
+\rowcolor{navy!8}\textbf{Function} & \textbf{Size} \\
+\midrule
+\texttt{ntt} & \textbf{108~bytes} \\
+\texttt{invntt} & 196~bytes \\
+\texttt{poly\_basemul}, \texttt{poly\_reduce}, \texttt{poly\_tomont}, \texttt{poly\_add}, \texttt{poly\_sub} & 392~bytes in total \\
+\texttt{KeccakF1600} (pqm4) & 8,096~bytes \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\section{Board Results and Comparison with the State of the Art}
+
+\subsection{Whole KEM on the STM32F407 (cycles, provided tests)}
+
+\begin{center}\small
+\rowcolors{2}{white}{rowgray}
+\begin{tabularx}{\linewidth}{>{\hsize=1.636\hsize\raggedright\arraybackslash}X >{\hsize=0.725\hsize\centering\arraybackslash}X >{\hsize=0.644\hsize\centering\arraybackslash}X >{\hsize=0.996\hsize\centering\arraybackslash}X}
+\toprule
+\rowcolor{navy!8}\textbf{Operation} & \textbf{Baseline C} & \textbf{Version 1 (asm)} & \textbf{Speedup} \\
+\midrule
+\texttt{poly\_ntt} (NTT + reduce) & 31,909 & \textbf{11,011} & \textbf{2.90×} (−65.5\%) \\
+Key generation & 1,312,021 & \textbf{656,485} & \textbf{2.00×} (−50.0\%) \\
+Encapsulation & 1,478,597 & \textbf{716,483} & \textbf{2.06×} (−51.5\%) \\
+Decapsulation & 1,723,701 & \textbf{799,822} & \textbf{2.16×} (−53.6\%) \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{center}\small
+\rowcolors{2}{white}{rowgray}
+\begin{tabularx}{\linewidth}{>{\hsize=1.050\hsize\raggedright\arraybackslash}X >{\hsize=0.975\hsize\centering\arraybackslash}X >{\hsize=0.975\hsize\centering\arraybackslash}X}
+\toprule
+\rowcolor{navy!8}\textbf{Stack usage} & \textbf{Baseline C} & \textbf{Version 1} \\
+\midrule
+Key generation & 10,468~bytes & 10,256~bytes \\
+Encapsulation & 13,604~bytes & 13,392~bytes \\
+Decapsulation & 14,668~bytes & 14,456~bytes \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Per-function comparison on the STM32F407 (cycles)}
+
+The measured \texttt{hal\_get\_time()} overhead (44 cycles, empty benchmark) is subtracted.
+
+\begin{center}\small
+\rowcolors{2}{white}{rowgray}
+\begin{tabularx}{\linewidth}{>{\hsize=1.758\hsize\raggedright\arraybackslash}X >{\hsize=0.832\hsize\centering\arraybackslash}X >{\hsize=0.747\hsize\centering\arraybackslash}X >{\hsize=0.663\hsize\centering\arraybackslash}X}
+\toprule
+\rowcolor{navy!8}\textbf{Function} & \textbf{C reference} & \textbf{Assembly} & \textbf{Speedup} \\
+\midrule
+\texttt{ntt} & 21,508 & \textbf{9,335} & \textbf{2.30×} \\
+\texttt{invntt} & 31,748 & \textbf{14,715} & \textbf{2.16×} \\
+\texttt{poly\_basemul\_montgomery} & 7,768 & \textbf{2,592} & \textbf{3.00×} \\
+\texttt{poly\_reduce} & 3,089 & \textbf{1,623} & \textbf{1.90×} \\
+\texttt{poly\_tomont} & 4,360 & \textbf{1,683} & \textbf{2.59×} \\
+\texttt{poly\_add} & 2,089 & \textbf{763} & \textbf{2.74×} \\
+\texttt{poly\_sub} & 2,088 & \textbf{763} & \textbf{2.74×} \\
+\texttt{KeccakF1600} (C vs pqm4) & 18,424 & \textbf{9,394} & \textbf{1.96×} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Every assembly function is faster than the C reference on the real hardware. For most functions the
+cycle speedups are close to the instruction-count speedups of Section 12.1. The exception is
+\texttt{poly\_add}/\texttt{poly\_sub} (5.24× in instructions, 2.74× in cycles): one
+\texttt{LDM}/\texttt{STM} counts as a single instruction but costs \(1 + n\) cycles, so instruction
+counts overestimate the gain of memory-bound code. The NTT also gains slightly less in cycles than
+in instructions (2.30× vs.~2.42×) because its loop is dominated by loads, stores and branches.
+
+\subsection{Comparison with the State of the Art (pqm4)}
+
+pqm4 reports for ML-KEM-768 (Cortex-M4, Nucleo-L4R5ZI board, cycles):
+
+\begin{center}\small
+\rowcolors{2}{white}{rowgray}
+\begin{tabularx}{\linewidth}{>{\hsize=1.613\hsize\raggedright\arraybackslash}X >{\hsize=0.672\hsize\centering\arraybackslash}X >{\hsize=0.858\hsize\centering\arraybackslash}X >{\hsize=0.858\hsize\centering\arraybackslash}X}
+\toprule
+\rowcolor{navy!8}\textbf{Implementation} & \textbf{Key generation} & \textbf{Encapsulation} & \textbf{Decapsulation} \\
+\midrule
+Course baseline (our board) & 1,312,021 & 1,478,597 & 1,723,701 \\
+\textbf{Our version 1 (our board)} & \textbf{656,485} & \textbf{716,483} & \textbf{799,822} \\
+pqm4 \texttt{m4fspeed} (hand-optimized) & 642,096 & 658,754 & 707,827 \\
+Gap of v1 to \texttt{m4fspeed} & +2.2\% & +8.8\% & +13.0\% \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+The numbers come from two different Cortex-M4 boards, so they should be compared with care; both
+setups use a low benchmark clock to avoid flash wait states. Our first version is only 2 to 13\%
+slower than \texttt{m4fspeed}, while our NTT is only 108 bytes.
+
+\textbf{Memory.} Our version keeps the structure of the reference C code (the whole public matrix is
+generated and stored), so its stack usage (10,256 / 13,392 / 14,456 bytes) is about twice that of
+\texttt{m4fspeed} (5,396 / 6,468 / 6,452 bytes). Our version is therefore close to the state of the
+art in \textbf{speed}, but not in \textbf{memory}.
+
+The remaining gap comes from techniques not used in this first version: merged NTT layers
+{[}ABCG20{]} (fewer loads and stores, at the cost of code size), lazy reductions across functions
+{[}AHKS22{]}, the merged matrix-vector multiplication with on-the-fly generation of the matrix (as
+in pqm4), and assembly compression/decompression. Decapsulation has the largest gap because it
+re-encrypts, so it runs the most of these non-optimized parts.
+
+\reportpart{Research Papers Used}{Literature}
+
+\section{The Literature as Starting Point}
+
+Before writing any assembly, the C reference code of both parts was compared with the published
+Cortex-M4 work below. These papers showed \emph{which} parts of the C code were worth replacing
+(Keccak, NTT, modular reductions) and \emph{how} to map them onto the Cortex-M4 (barrel shifter, DSP
+halfword instructions, load/store pipelining). The pseudocode of each trick is given in the section
+where it is used. Every reference was checked against its official page (IACR ePrint, TCHES,
+keccak.team or the publisher).
+
+\subsection{Tricks and their sources}
+
+\begin{center}\small
+\rowcolors{2}{white}{rowgray}
+\begin{tabularx}{\linewidth}{>{\hsize=1.000\hsize\raggedright\arraybackslash}X >{\hsize=1.000\hsize\raggedright\arraybackslash}X >{\hsize=1.000\hsize\raggedright\arraybackslash}X}
+\toprule
+\rowcolor{navy!8}\textbf{Trick} & \textbf{Used in} & \textbf{Source} \\
+\midrule
+Plane-per-plane processing, \texttt{BIC} instead of lane complementing & Part A, Versions 1–3 (Sections 3, 4) & [BDPVV12, Sec. 2.2, 2.4] \\
+Bit-interleaving with delta swaps & Part A, Versions 2–3 (Section 4) & [BDPVV12, Sec. 2.1], [War12] \\
+Rotations folded into the barrel shifter ($\theta$) & Part A, Versions 2–3 (Section 4) & Lecture slides, [BDPVV12] \\
+Lazy rotation & Part A, Version 3 (Section 5.1) & [BK22], [HAZ+24] \\
+Early parity for $\theta$ & Part A, Version 3 (Section 5.2) & [BDPVV12, Sec. 2.4.1, Alg. 2] \\
+Memory access pipelining (grouped \texttt{LDR}/\texttt{STR}) & Part A, Version 3 (Section 5.3) & [HAZ+24], [ARM-TRM] \\
+Keccak state kept bit-interleaved between calls & Part B, Keccak (Section 9) & [BDPVV12], [KRSS19], [HAZ+24] \\
+Packed halfwords (SIMD within a register) & Part B (Sections 10, 11) & [BKS19] \\
+Montgomery multiplication in 2 DSP instructions & Part B (Sections 10, 11) & [Mon85], [Sei18], [BKS19] \\
+No reduction between NTT layers & Part B, NTT (Section 10) & [ABCG20] \\
+Gentleman–Sande inverse NTT & Part B (Section 11) & [BKS19] \\
+\texttt{SMUADX} base multiplication, lazy reduction & Part B (Section 11) & [BKS19], [AHKS22] \\
+Barrett reduction, bit-exact with C & Part B (Section 11) & [Bar86] \\
+\texttt{LDM}/\texttt{STM} bulk memory access & Part B (Section 11) & [ARM-TRM] \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{References}
+
+{\raggedright\begin{description}[leftmargin=5.6em,labelwidth=5.1em,labelsep=0.5em,align=left,itemsep=2pt,font=\normalfont\bfseries\color{navy}]
+\tightlist
+\item[{[BDPVV12]}] G. Bertoni, J. Daemen, M. Peeters, G. Van Assche, R. Van Keer. \emph{Keccak
+  implementation overview}, version 3.2, May 2012.
+  \url{https://keccak.team/files/Keccak-implementation-3.2.pdf}
+\item[{[War12]}] H. S. Warren. \emph{Hacker's Delight}, 2nd edition. Addison-Wesley, 2012.
+\item[{[BK22]}] H. Becker, M. J. Kannwischer. \emph{Hybrid scalar/vector implementations of
+  Keccak and SPHINCS+ on AArch64}. INDOCRYPT 2022, pp.~272--293. \url{https://eprint.iacr.org/2022/1243}
+\item[{[HAZ+24]}] J. Huang, A. Adomnicăi, J. Zhang, W. Dai, Y. Liu, R. C. C. Cheung, Ç. K.
+  Koç, D. Chen. \emph{Revisiting Keccak and Dilithium Implementations on ARMv7-M}. IACR TCHES
+  2024(2), pp.~1--24, doi:10.46586/tches.v2024.i2.1-24. Earlier note: A. Adomnicăi, \emph{An update
+  on Keccak performance on ARMv7-M}, \url{https://eprint.iacr.org/2023/773}
+\item[{[KRSS19]}] M. J. Kannwischer, J. Rijneveld, P. Schwabe, K. Stoffelen. \emph{pqm4:
+  Testing and Benchmarking NIST PQC on ARM Cortex-M4}. 2nd NIST PQC Standardization Conference,
+  2019. \url{https://eprint.iacr.org/2019/844}, code: \url{https://github.com/mupq/pqm4}
+\item[{[BKS19]}] L. Botros, M. J. Kannwischer, P. Schwabe. \emph{Memory-Efficient High-Speed
+  Implementation of Kyber on Cortex-M4}. AFRICACRYPT 2019. \url{https://eprint.iacr.org/2019/489}
+\item[{[ABCG20]}] E. Alkim, Y. A. Bilgin, M. Cenk, F. Gérard. \emph{Cortex-M4 Optimizations
+  for \{R,M\}LWE Schemes}. IACR TCHES 2020(3). \url{https://eprint.iacr.org/2020/012}
+\item[{[AHKS22]}] A. Abdulrahman, V. Hwang, M. J. Kannwischer, A. Sprenkels. \emph{Faster
+  Kyber and Dilithium on the Cortex-M4}. ACNS 2022. \url{https://eprint.iacr.org/2022/112}
+\item[{[Sei18]}] G. Seiler. \emph{Faster AVX2 optimized NTT multiplication for Ring-LWE
+  lattice cryptography}. IACR ePrint 2018/039. \url{https://eprint.iacr.org/2018/039}
+\item[{[Mon85]}] P. L. Montgomery. \emph{Modular multiplication without trial division}.
+  Mathematics of Computation 44(170), 1985.
+\item[{[Bar86]}] P. Barrett. \emph{Implementing the Rivest Shamir and Adleman public key
+  encryption algorithm on a standard digital signal processor}. CRYPTO '86.
+\item[{[ARM-TRM]}] Arm. \emph{Cortex-M4 Processor Technical Reference Manual} (instruction
+  timings).
+\item[{[FIPS202], [FIPS203]}] NIST. \emph{SHA-3 Standard} (FIPS 202, 2015);
+  \emph{Module-Lattice-Based Key-Encapsulation Mechanism Standard} (FIPS 203, 2024).
+\end{description}\par}
+
+\end{document}
